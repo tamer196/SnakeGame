@@ -60,6 +60,8 @@ export interface UiKeyEvent {
   type: "down" | "up";
   key: string;
   repeat: boolean;
+  /** Shift was held when the key went down (absent on synthesised events). */
+  shift?: boolean;
 }
 
 export interface GameOptions {
@@ -149,6 +151,13 @@ export class Game {
   mode: string = C.DEFAULT_MODE;
   difficulty: string = C.DEFAULT_DIFFICULTY;
   lastResult: Record<string, unknown> = {};
+  /**
+   * Set by the pause overlay when the player resumes after an automatic pause;
+   * the gameplay scene consumes it and replays the ready countdown.
+   */
+  resumeCountdown = false;
+  /** MOTION setting: glow pulsing, title wobble and grid scroll when true. */
+  motionEnabled = true;
 
   private factories = new Map<string, SceneFactory>();
   private cache = new Map<string, Scene>();

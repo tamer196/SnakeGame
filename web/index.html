@@ -104,6 +104,90 @@
         color: #6b7a99;
       }
 
+      /* Progress bar: 260x4, track #1C2138, cyan fill with a glow. */
+      #boot .bar {
+        width: 260px;
+        height: 4px;
+        border-radius: 2px;
+        background: #1c2138;
+        overflow: hidden;
+      }
+
+      #boot .bar > i {
+        display: block;
+        width: 0;
+        height: 100%;
+        background: #00ecff;
+        box-shadow: 0 0 10px rgba(0, 236, 255, 0.7);
+        transition: width 0.25s ease;
+      }
+
+      #boot .slow {
+        display: none;
+        max-width: 36ch;
+        text-align: center;
+        line-height: 1.6;
+        font-size: 12px;
+      }
+
+      #boot.is-slow .slow {
+        display: block;
+      }
+
+      #boot .fail {
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        gap: 18px;
+      }
+
+      #boot .fail p {
+        color: #ffc2cb;
+        font-size: 16px;
+      }
+
+      #boot .fail button {
+        min-width: 160px;
+        height: 48px;
+        padding: 0 24px;
+        font: inherit;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        color: #eef4ff;
+        background: #101322;
+        border: 2px solid #00ecff;
+        border-radius: 10px;
+        cursor: pointer;
+      }
+
+      #boot .fail button:focus-visible {
+        outline: 3px solid #f0f6ff;
+        outline-offset: 4px;
+      }
+
+      #boot .ok {
+        display: contents;
+      }
+
+      #boot.is-failed .ok {
+        display: none;
+      }
+
+      #boot.is-failed .fail {
+        display: flex;
+      }
+
+      /* Visually hidden, still read by screen readers. */
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+
       /* Landscape lock: phones play in landscape, so portrait gets a prompt
          rather than a broken layout. Tablets are wide enough either way, so the
          prompt only targets short viewports. */
@@ -156,15 +240,30 @@
 
       @media (prefers-reduced-motion: reduce) {
         #rotate svg { animation: none; }
+        /* The fade-out and the bar growth are instant. */
+        #boot, #boot .bar > i { transition: none; }
       }
     </style>
   </head>
   <body class="landscape-lock">
     <div id="app"></div>
 
-    <div id="boot">
+    <!-- Polite live region: the game is a canvas, so menus and scene changes are
+         announced here (see src/ui/announce.ts). -->
+    <div id="a11y-live" class="sr-only" role="status" aria-live="polite"></div>
+
+    <div id="boot" role="status" aria-live="polite">
       <h1>NEON SERPENT</h1>
-      <p>LOADING</p>
+      <div class="ok">
+        <span class="sr-only" id="boot-status">Loading</span>
+        <div class="bar" aria-hidden="true"><i id="boot-fill"></i></div>
+        <p aria-hidden="true">LOADING <span id="boot-pct"></span></p>
+        <p class="slow" aria-hidden="true">STILL LOADING&hellip; A SLOW CONNECTION CAN TAKE A MOMENT</p>
+      </div>
+      <div class="fail">
+        <p>THE GAME COULDN&rsquo;T LOAD.</p>
+        <button type="button" id="boot-retry">TRY AGAIN</button>
+      </div>
     </div>
 
     <div id="rotate">
@@ -177,5 +276,47 @@
     </div>
 
     <script type="module" src="/src/main.ts"></script>
+    <script>
+      /* Boot UI, kept inline so it works even when the bundle never arrives.
+         main.ts reports progress and completion through window.__boot. */
+      (function () {
+        var boot = document.getElementById("boot");
+        var fill = document.getElementById("boot-fill");
+        var pct = document.getElementById("boot-pct");
+        var status = document.getElementById("boot-status");
+        var retry = document.getElementById("boot-retry");
+        var slowTimer = window.setTimeout(function () {
+          boot.classList.add("is-slow");
+        }, 8000);
+
+        function fail() {
+          window.clearTimeout(slowTimer);
+          boot.classList.remove("is-slow", "gone");
+          boot.classList.add("is-failed");
+          retry.focus();
+        }
+
+        retry.addEventListener("click", function () {
+          window.location.reload();
+        });
+
+        window.__boot = {
+          progress: function (fraction) {
+            var n = Math.max(0, Math.min(100, Math.round(fraction * 100)));
+            fill.style.width = n + "%";
+            pct.textContent = n + "%";
+          },
+          ready: function () {
+            window.clearTimeout(slowTimer);
+            status.textContent = "Ready";
+          },
+          fail: fail
+        };
+
+        /* A bundle that 404s or is blocked fires "error" on its own script. */
+        var bundle = document.querySelector('script[type="module"]');
+        if (bundle) bundle.addEventListener("error", fail);
+      })();
+    </script>
   </body>
 </html>

@@ -54,6 +54,30 @@ difficulty.
 
 Park the cursor on the head and it holds its line.
 
+### Web build: touch, keyboard and accessibility
+
+The browser build (`web/`) plays on a phone as well as with a mouse.
+
+| Input | Action |
+| --- | --- |
+| **Drag a finger** | Steer (the angle of the drag sets the heading) |
+| **Tap with a second finger** | Boost |
+| **Arrows / `Tab` / `Shift`+`Tab`** | Move the focus ring through title, pause and settings menus |
+| **`Enter` / `Space`** | Activate the focused button (`Esc` goes back or resumes) |
+| **`M`** | Mute or unmute the sound, in play or in a menu |
+
+- The on-screen hints follow the last input you used: mouse, touch or keyboard.
+- The round pauses by itself when the tab is hidden or the window loses focus.
+  Resuming is always your choice and replays the ready countdown.
+- Best scores per world and the sound setting are saved in the browser
+  (`localStorage`, nothing leaves the device).
+- Settings › VISUAL EFFECTS has a **MOTION** switch (glow pulsing, title wobble and
+  the scrolling grid). While your system asks for reduced motion
+  (`prefers-reduced-motion`) and you have not chosen yet, MOTION, SHAKE and GRAIN
+  start off. Your own choice always wins.
+- A styled loading screen shows progress, a "still loading" line on a slow
+  connection, and a TRY AGAIN button if the game cannot load.
+
 ---
 
 ## Difficulty
@@ -175,6 +199,15 @@ breaking it for one frame.
 
 Frame budget at 1280×720 is 16.6 ms; the worst level measures ~12.6 ms
 corrected p95.
+
+### Web build checks (Docker)
+
+```bash
+# type-check + unit tests
+docker compose -f compose.test.yaml run --rm web-test
+# Playwright flows (loading, touch, pause on tab switch, mute, keyboard, reduced motion)
+docker compose -f compose.test.yaml run --rm web-e2e
+```
 
 ---
 

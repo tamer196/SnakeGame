@@ -117,6 +117,9 @@ const FALSE_STRINGS = new Set(["0", "false", "no", "off", "n", "f", ""]);
 /** A `{levelKey: value}` table. Keys are `String(levelIndex)`. */
 export type LevelTable = Record<string, number>;
 
+/** Effect switches that start OFF while the OS asks for reduced motion. */
+export const MOTION_EFFECTS: readonly string[] = ["motion", "shake", "grain"];
+
 /** A `{difficulty: {levelKey: value}}` table. */
 export type DifficultyTable = Record<string, LevelTable>;
 
@@ -878,9 +881,13 @@ export class SaveData {
    * Whether a visual effect is on. Absent means on, so a save written before
    * these existed - or by the Python - reads as everything enabled.
    */
-  effectEnabled(flag: string): boolean {
+  effectEnabled(flag: string, osReducedMotion = false): boolean {
     const v = this.effects[flag];
-    return v === undefined ? true : v;
+    if (v !== undefined) return v;
+    // No choice made yet: the OS "reduce motion" setting decides for the
+    // motion-heavy switches. The player's own choice always wins.
+    if (osReducedMotion && MOTION_EFFECTS.includes(flag)) return false;
+    return true;
   }
 
   /** Persist one visual-effect switch. */

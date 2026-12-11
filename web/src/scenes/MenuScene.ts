@@ -24,7 +24,7 @@ import type { Game } from "../app/Game";
 import { Scene, SCENES, type SceneEnterArgs } from "../app/Scene";
 import { canQuit, shellBridge } from "../app/shell";
 import * as C from "../core/config";
-import { clamp, dist, easeOutBack, pulse } from "../core/mathx";
+import { clamp, dist, easeOutBack, isMotionReduced, pulse } from "../core/mathx";
 import { LEVEL_COUNT } from "../core/level";
 import { getDifficulty, type Difficulty } from "../core/difficulty";
 import {
@@ -46,7 +46,10 @@ import { SnakeRenderer } from "../gfx/SnakeRenderer";
 import { makeRng } from "../core/mathx";
 import { Bar } from "../ui/bar";
 import { Button, type ButtonStyle } from "../ui/Button";
+import { announceFocus } from "../ui/announce";
+import { FocusRing, MenuFocus } from "../ui/focus";
 import { grouped } from "../ui/format";
+import { FOOTER_HINT } from "../ui/hints";
 import { uiGlowSprite, setUiGlow } from "../ui/glow";
 import { Panel } from "../ui/panel";
 import { Label, glyphTexture } from "../ui/text";
@@ -120,6 +123,8 @@ export class MenuScene extends Scene {
   private titleScale = 1;
 
   private readonly buttons: Button[] = [];
+  private readonly focus = new MenuFocus();
+  private readonly ring = new FocusRing();
   private readonly baseX: number[] = [];
   private readonly baseY: number[] = [];
   private readonly playCaption: Label;
@@ -210,6 +215,7 @@ export class MenuScene extends Scene {
     this.root.addChild(this.demoView.container);
     this.root.addChild(this.titleLayer, this.subtitle);
     for (const b of this.buttons) this.root.addChild(b.root);
+    this.root.addChild(this.ring.root);
     this.root.addChild(this.playCaption, this.badgeLayer, this.badgeCaption);
     this.root.addChild(this.statsPanel, this.starBar);
     for (const l of this.statLabels) this.root.addChild(l);
@@ -259,6 +265,7 @@ export class MenuScene extends Scene {
     this.themeBlend = 0;
     this.theme = THEMES[0]!;
     this.titleKey = "";
+    this.focus.reset(0);
     this.ringTimer = RING_PERIOD;
     this.rng = makeRng(0xc0ffee);
 
@@ -369,13 +376,17 @@ export class MenuScene extends Scene {
 
     let fired: string | null = null;
     for (const ev of this.game.uiEvents) {
+      if (ev.type === "move") this.focus.pointerMoved();
       for (const b of this.buttons) {
         if (b.handlePointer(ev) && fired === null) fired = String(b.data);
       }
     }
+    const shift = this.game.keysDown.has("Shift");
     for (const ev of this.game.keyEvents) {
       if (ev.type !== "down" || ev.repeat) continue;
-      if (ev.key === "Enter" || ev.key === " " || ev.key === "p") fired ??= "play";
+      if (this.focus.handle(ev, this.buttons.length, shift) === "activate") {
+        fired ??= String(this.buttons[this.focus.index]?.data ?? "play");
+      } else if (ev.key === "p") fired ??= "play";
       else if (ev.key === "l") fired ??= "levels";
       else if (ev.key === "h" || ev.key === "F1") fired ??= "help";
       else if (ev.key === "s" || ev.key === "o") fired ??= "settings";
@@ -603,7 +614,11 @@ export class MenuScene extends Scene {
       const was = b.hovered;
       b.update(dt, this.game.pointer);
       if (b.hovered && !was) this.sound?.play("hover");
+      if (this.focus.visible && i === this.focus.index) b.hoverT = 1;
     }
+    if (this.focus.consumeMoved()) announceFocus(this.buttons, this.focus.index);
+    const focused = this.focus.visible ? this.buttons[this.focus.index] : undefined;
+    this.ring.draw(focused ? { ...focused.rect } : null, focused?.data === "quit");
   }
 
   private buttonAlpha(index: number): number {
@@ -686,7 +701,7 @@ export class MenuScene extends Scene {
 
     // Chromatic split, breathing between roughly 1.5 and 5 px.
     const split = 1.5 + 3.5 * pulse(this.t * 0.85, 1.0);
-    const wob = Math.sin(this.t * 1.7) * 1.4;
+    const wob = isMotionReduced() ? 0 : Math.sin(this.t * 1.7) * 1.4;
     const x = cx - this.titleW * 0.5;
     this.titleLeft.position.set(x - split, top + wob);
     this.titleRight.position.set(x + split, top - wob);
@@ -832,7 +847,7 @@ export class MenuScene extends Scene {
     this.footerVersion.setColor(shade(theme.textDim, 0.7));
     this.footerVersion.place(C.WINDOW_W - 20, C.WINDOW_H - 26, "right");
 
-    this.footerHint.set("MOUSE STEERS  -  RIGHT-CLICK BOOSTS  -  ENTER PLAYS");
+    this.footerHint.set(FOOTER_HINT[this.game.input?.lastInput ?? "mouse"]);
     this.footerHint.setColor(shade(theme.textDim, 0.8));
     this.footerHint.place(C.WINDOW_W * 0.5, C.WINDOW_H - 26, "center");
   }

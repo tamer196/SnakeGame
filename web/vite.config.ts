@@ -23,6 +23,10 @@ export default defineConfig({
       },
     },
   },
+  // Unit tests only: the Playwright flows in e2e/ run under their own runner.
+  test: {
+    include: ["tests/**/*.spec.ts"],
+  },
   server: {
     host: true, // expose on the LAN so a real phone can load it
     port: 5173,

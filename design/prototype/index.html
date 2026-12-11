@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Neon Serpent · PORT-18 UI direction (design mock)</title>
+<!-- Design reference for PORT-18 (spec: Paca Docs › 04 Design › UX Spec — Neon Serpent).
+     The game draws menus in Pixi; these frames show the target look in the 1280×720 design space.
+     The loading screen (#boot) is real DOM in web/index.html, so its markup here is the implementation reference. -->
+<style>
+  :root {
+    --ns-bg: #05070f; --ns-panel: #101322; --ns-panel-light: #1c2138; --ns-white: #f0f6ff; --ns-dim: #8492b0;
+    --ns-cyan: #00ecff; --ns-cyan-glow: rgb(0 236 255 / 0.55); --ns-bad: #ff546c; --ns-gold: #ffd054; --ns-good: #56f0a0;
+    --ns-focus: #ffffff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0d14; color: #e8ecf5; font: 15px/1.5 system-ui, sans-serif; }
+  header, main { max-width: 1340px; margin: 0 auto; padding: 24px 20px; }
+  h1 { font-size: 22px; margin: 0 0 6px; } h2 { font-size: 16px; margin: 36px 0 10px; color: #c9d3ea; }
+  p.lead { margin: 0; color: #9aa6c2; max-width: 80ch; }
+  .note { color: #9aa6c2; font-size: 13px; margin: 8px 0 0; max-width: 90ch; }
+  /* A 1280×720 design-space frame, scaled to fit the page. */
+  .stage { width: 100%; max-width: 1280px; aspect-ratio: 16 / 9; container-type: inline-size; position: relative; overflow: hidden; border-radius: 8px; border: 1px solid #222a3e; background: var(--ns-bg); }
+  .stage > .ds { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; transform: scale(calc(100cqw / 1280px)); font-family: "Segoe UI", Selawik, "Helvetica Neue", Roboto, system-ui, sans-serif; }
+  @supports not (transform: scale(calc(100cqw / 1280px))) { .stage > .ds { transform: scale(0.95); } }
+  .grid-bg { position: absolute; inset: 0; background:
+      linear-gradient(transparent 55%, rgb(0 236 255 / 0.10) 100%),
+      repeating-linear-gradient(90deg, rgb(0 236 255 / 0.10) 0 1px, transparent 1px 64px),
+      repeating-linear-gradient(0deg, rgb(0 236 255 / 0.08) 0 1px, transparent 1px 48px), var(--ns-bg); }
+  .title { position: absolute; left: 0; right: 0; top: 120px; text-align: center; font: 800 96px/1 Bahnschrift, Impact, "Arial Black", sans-serif; letter-spacing: .04em; color: #fff; text-shadow: 0 0 18px var(--ns-cyan-glow), 0 0 40px rgb(255 92 192 / .35); }
+  .btn { position: absolute; left: 490px; width: 300px; height: 56px; display: grid; place-items: center; border-radius: 10px; font-weight: 700; font-size: 26px; letter-spacing: .02em; color: var(--ns-white); background: rgb(16 19 34 / .85); border: 2px solid rgb(0 236 255 / .55); }
+  .btn.ghost { color: var(--ns-dim); font-weight: 400; font-size: 21px; border-color: rgb(132 146 176 / .45); }
+  .btn.danger { color: #ffc2cb; border-color: rgb(255 84 108 / .7); }
+  /* FOCUS: keyboard focus = hover look + 3px white ring 4px outside + chevron. Never colour alone. */
+  .btn.focus { border-color: var(--ns-cyan); box-shadow: 0 0 0 4px var(--ns-bg), 0 0 0 7px var(--ns-focus), 0 0 22px var(--ns-cyan-glow); color: #fff; }
+  .btn.focus::before { content: "▸"; position: absolute; left: 18px; color: var(--ns-cyan); font-size: 22px; }
+  .btn.danger.focus { border-color: var(--ns-bad); box-shadow: 0 0 0 4px var(--ns-bg), 0 0 0 7px var(--ns-focus), 0 0 22px rgb(255 84 108 / .5); }
+  .btn.danger.focus::before { color: var(--ns-bad); }
+  .hint { position: absolute; left: 0; right: 0; bottom: 18px; text-align: center; color: var(--ns-dim); font-size: 14px; letter-spacing: .12em; }
+  .version { position: absolute; right: 22px; bottom: 18px; color: var(--ns-dim); font-size: 13px; }
+  /* Title-screen links: bottom-right, above the version, 2 ghost pills */
+  .links { position: absolute; right: 22px; bottom: 48px; display: flex; gap: 12px; }
+  .pill { height: 48px; padding: 0 18px; display: inline-flex; align-items: center; gap: 10px; border-radius: 24px; border: 2px solid rgb(132 146 176 / .5); background: rgb(16 19 34 / .85); color: var(--ns-white); font-size: 16px; letter-spacing: .1em; }
+  .pill svg { width: 18px; height: 18px; fill: none; stroke: var(--ns-cyan); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .pill.focus { border-color: var(--ns-cyan); box-shadow: 0 0 0 4px var(--ns-bg), 0 0 0 7px var(--ns-focus); }
+  .hit { position: absolute; border: 1px dashed rgb(255 208 84 / .8); border-radius: 6px; pointer-events: none; }
+  .hit span { position: absolute; top: -18px; left: 0; font-size: 11px; color: var(--ns-gold); white-space: nowrap; }
+  .stat { position: absolute; left: 36px; bottom: 36px; width: 284px; height: 168px; border-radius: 12px; background: rgb(16 19 34 / .85); border: 1px solid rgb(0 236 255 / .35); padding: 16px 18px; color: var(--ns-dim); font-size: 13px; }
+  .stat b { display: block; color: var(--ns-gold); font-size: 28px; }
+  /* Pause */
+  .scrim { position: absolute; inset: 0; background: rgb(5 7 15 / .78); }
+  .panel { position: absolute; left: 400px; top: 70px; width: 480px; height: 580px; border-radius: 16px; background: rgb(16 19 34 / .94); border: 1px solid rgb(0 236 255 / .4); box-shadow: 0 0 40px rgb(0 236 255 / .12); }
+  .panel h3 { margin: 28px 0 0; text-align: center; font: 800 44px/1 Bahnschrift, Impact, sans-serif; letter-spacing: .12em; color: #fff; text-shadow: 0 0 14px var(--ns-cyan-glow); }
+  .rule { position: absolute; left: 90px; right: 90px; top: 92px; height: 2px; background: linear-gradient(90deg, transparent, var(--ns-cyan), #ff5cc0, transparent); }
+  .panel .btn { left: 90px; height: 50px; font-size: 21px; }
+  .panel .links { right: auto; left: 0; width: 100%; justify-content: center; bottom: 22px; }
+  .panel .linkcap { position: absolute; left: 0; right: 0; bottom: 78px; text-align: center; color: var(--ns-dim); font-size: 12px; letter-spacing: .14em; }
+  .ext { font-size: 13px; color: var(--ns-dim); }
+  /* HUD strip */
+  .hud { position: absolute; left: 0; right: 0; top: 0; height: 64px; background: linear-gradient(rgb(16 19 34 / .95), rgb(16 19 34 / .75)); border-bottom: 1px solid rgb(0 236 255 / .3); display: flex; align-items: center; padding: 0 20px; gap: 26px; color: var(--ns-dim); font-size: 14px; letter-spacing: .1em; }
+  .hud b { color: var(--ns-white); font-size: 22px; letter-spacing: 0; margin-left: 6px; }
+  .hud .sp { flex: 1; }
+  .hud .hb { height: 44px; min-width: 44px; padding: 0 14px; display: inline-flex; align-items: center; gap: 8px; border-radius: 10px; border: 2px solid rgb(0 236 255 / .5); color: var(--ns-white); font-weight: 700; }
+  .hud .hb svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .hud .hb.muted { border-color: rgb(255 84 108 / .7); color: #ffc2cb; }
+  .arena { position: absolute; inset: 64px 0 0; }
+  .snake { position: absolute; left: 380px; top: 360px; width: 340px; height: 16px; border-radius: 8px; background: linear-gradient(90deg, transparent, var(--ns-cyan)); box-shadow: 0 0 16px var(--ns-cyan-glow); }
+  .boostbtn { position: absolute; right: 40px; bottom: 40px; width: 104px; height: 104px; border-radius: 50%; border: 2px solid rgb(255 208 84 / .7); display: grid; place-items: center; color: var(--ns-gold); font-weight: 700; letter-spacing: .1em; font-size: 15px; background: rgb(16 19 34 / .6); }
+  .toast { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); padding: 8px 18px; border-radius: 20px; background: rgb(16 19 34 / .92); border: 1px solid rgb(132 146 176 / .5); color: var(--ns-white); font-size: 15px; letter-spacing: .1em; }
+  .drag { position: absolute; left: 260px; top: 380px; width: 170px; height: 170px; border-radius: 50%; border: 2px dashed rgb(240 246 255 / .35); }
+  .drag::after { content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: rgb(240 246 255 / .7); }
+  .coach { position: absolute; left: 0; right: 0; top: 590px; text-align: center; color: var(--ns-white); font-size: 22px; letter-spacing: .14em; text-shadow: 0 0 10px #000; }
+  .coach small { display: block; color: var(--ns-dim); font-size: 15px; margin-top: 6px; }
+  /* Loading (real DOM: web/index.html #boot) */
+  .boot { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--ns-bg); }
+  .boot h1 { margin: 0; font: 800 64px/1 system-ui, sans-serif; letter-spacing: .14em; color: var(--ns-cyan); text-shadow: 0 0 24px var(--ns-cyan-glow); }
+  .boot p { margin: 0; font-size: 14px; letter-spacing: .22em; color: var(--ns-dim); }
+  .bar { width: 260px; height: 4px; border-radius: 2px; background: #1c2138; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 42%; background: var(--ns-cyan); box-shadow: 0 0 10px var(--ns-cyan-glow); }
+  .boot .retry { height: 48px; padding: 0 22px; border-radius: 24px; border: 2px solid var(--ns-cyan); background: transparent; color: #fff; font: 700 16px system-ui, sans-serif; letter-spacing: .14em; }
+  .three { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
+  .three .stage { max-width: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Neon Serpent — PORT-18 UI direction</h1>
+  <p class="lead">Keeps the existing neon identity (palette from <code>web/src/core/palette.ts</code>). Each frame is the 1280×720 design space scaled down. Dashed gold boxes mark touch hit areas, which are larger than the visible control (≥ 44 CSS px at the smallest phone scale, 0.54 → ≥ 82 design px). Spec: Paca Docs › 04 Design › UX Spec — Neon Serpent.</p>
+</header>
+<main>
+  <h2>1 · Loading screen (DOM <code>#boot</code>): progress, slow, error</h2>
+  <div class="three">
+    <div class="stage" role="img" aria-label="Loading screen with a progress bar at 42 percent"><div class="ds"><div class="boot"><h1>NEON SERPENT</h1><div class="bar"><i></i></div><p>LOADING 42%</p></div></div></div>
+    <div class="stage" role="img" aria-label="Loading screen after 8 seconds: still loading message"><div class="ds"><div class="boot"><h1>NEON SERPENT</h1><div class="bar"><i style="width:71%"></i></div><p>LOADING 71%</p><p style="letter-spacing:.08em">STILL LOADING… A SLOW CONNECTION CAN TAKE A MOMENT</p></div></div></div>
+    <div class="stage" role="img" aria-label="Load error with a Try again button"><div class="ds"><div class="boot"><h1>NEON SERPENT</h1><p style="color:#ffc2cb;letter-spacing:.12em">THE GAME COULDN’T LOAD.</p><span class="retry" style="display:inline-grid;place-items:center">TRY AGAIN</span></div></div></div>
+  </div>
+
+  <h2>2 · Title screen: keyboard focus on PLAY, cross-links bottom-right, hint line per input</h2>
+  <div class="stage" role="img" aria-label="Title screen with focus ring on Play and Portfolio and Code links at the bottom right">
+    <div class="ds"><div class="grid-bg"></div>
+      <div class="title">NEON SERPENT</div>
+      <div class="btn focus" style="top:310px">PLAY</div>
+      <div class="btn" style="top:380px">LEVELS</div>
+      <div class="btn ghost" style="top:450px">HOW TO PLAY</div>
+      <div class="btn ghost" style="top:520px">SETTINGS</div>
+      <div class="stat">BEST SCORE<b>4,210</b>STORY · CHAPTER II OF IV<br>STARS 17 / 36</div>
+      <div class="links">
+        <div class="pill"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>PORTFOLIO</div>
+        <div class="pill"><svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>CODE</div>
+      </div>
+      <div class="hit" style="right:14px;bottom:40px;width:282px;height:64px"><span>hit area ≥ 82 design px tall on phones</span></div>
+      <div class="hint">ARROWS MOVE  ·  ENTER SELECTS  ·  ESC BACK</div>
+      <div class="version">v1.0.0</div>
+    </div>
+  </div>
+  <p class="note">Hint line by last input: <b>mouse</b> “MOUSE STEERS · RIGHT-CLICK BOOSTS · ENTER PLAYS” (today) · <b>touch</b> “DRAG TO STEER · TAP WITH A SECOND FINGER TO BOOST” · <b>keyboard</b> as shown. QUIT stays only where <code>canQuit()</code> (desktop build).</p>
+
+  <h2>3 · Pause overlay: RESUME focused, sound toggle, cross-links (open in a new tab: the round stays paused)</h2>
+  <div class="stage" role="img" aria-label="Pause overlay with Resume, Restart level, Sound off, Settings, Level select, Quit to menu, and Portfolio and Code links">
+    <div class="ds"><div class="grid-bg"></div><div class="snake"></div><div class="scrim"></div>
+      <div class="panel">
+        <h3>PAUSED</h3><div class="rule"></div>
+        <div class="btn focus" style="top:118px">RESUME</div>
+        <div class="btn ghost" style="top:178px">RESTART LEVEL</div>
+        <div class="btn ghost" style="top:238px">SOUND: OFF</div>
+        <div class="btn ghost" style="top:298px">SETTINGS</div>
+        <div class="btn ghost" style="top:358px">LEVEL SELECT</div>
+        <div class="btn danger" style="top:418px">QUIT TO MENU</div>
+        <div class="linkcap">OPENS IN A NEW TAB</div>
+        <div class="links">
+          <div class="pill"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>PORTFOLIO <span class="ext">↗</span></div>
+          <div class="pill"><svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>CODE <span class="ext">↗</span></div>
+        </div>
+      </div>
+      <div class="hint">ESC OR P RESUMES  ·  M TOGGLES SOUND</div>
+    </div>
+  </div>
+
+  <h2>4 · During play (touch): HUD strip with SOUND + PAUSE, first-round touch coach, “Paused: tab hidden” toast</h2>
+  <div class="stage" role="img" aria-label="Gameplay with HUD strip showing score, a muted sound button and a pause button, a drag ring and a coach line">
+    <div class="ds"><div class="grid-bg"></div>
+      <div class="hud">SCORE<b>1,280</b>LENGTH<b>24</b>BEST<b>4,210</b><span class="sp"></span>
+        <span class="hb muted"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l4 6M21 9l-4 6"/></svg>SOUND OFF</span>
+        <span class="hb">❚❚&nbsp;PAUSE</span>
+      </div>
+      <div class="hit" style="right:14px;top:4px;width:330px;height:56px"><span style="top:58px">hit areas: HUD strip only, never the arena</span></div>
+      <div class="arena"><div class="snake"></div><div class="drag"></div><div class="boostbtn">BOOST</div>
+        <div class="coach">DRAG ANYWHERE TO STEER<small>Tap with a second finger to boost</small></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">The coach line shows on the first round of each session for touch, fades after the first 3 s of steering, and never covers the arena centre. After a tab switch the round is paused and the pause overlay shows the toast “PAUSED · TAB WAS HIDDEN” above RESUME.</p>
+
+  <h2>5 · Reduced motion (<code>prefers-reduced-motion: reduce</code>)</h2>
+  <p class="note">Same layouts. Settings › VISUAL EFFECTS gets a fifth switch, <b>MOTION</b>: “Glow pulsing, title wobble and the scrolling grid.” When the OS asks for reduced motion and the player has not chosen yet, MOTION, SHAKE and GRAIN start OFF (absent keys read from the OS setting instead of ON); the player’s own choice always wins and persists through <code>SaveData.setEffect</code>, like the other switches. MOTION OFF removes: glow pulsing, title wobble, grid scroll, panel slide-ins and the rotate-device animation. It keeps: static glow and the snake’s movement (gameplay).</p>
+</main>
+</body>
+</html>

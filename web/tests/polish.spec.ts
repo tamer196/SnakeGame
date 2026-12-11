@@ -17,6 +17,8 @@ import { MenuFocus } from "../src/ui/focus";
 import {
   AUTO_PAUSE_TOAST,
   COACH_PRIMARY,
+  COACH_STEER_SECONDS,
+  coachAlpha,
   COACH_SECONDARY,
   FOOTER_HINT,
   pauseHints,
@@ -106,6 +108,15 @@ describe("hints follow the last input", () => {
     expect(COACH_PRIMARY).toBe("DRAG ANYWHERE TO STEER");
     expect(COACH_SECONDARY).toBe("Tap with a second finger to boost");
     expect(AUTO_PAUSE_TOAST).toBe("PAUSED  ·  TAB WAS HIDDEN");
+  });
+
+  it("fades the first-touch coach line out over the last second of 3 s of steering", () => {
+    expect(COACH_STEER_SECONDS).toBe(3);
+    expect(coachAlpha(0)).toBe(1);
+    expect(coachAlpha(1.9)).toBe(1); // fully visible while the player is just starting
+    expect(coachAlpha(2.5)).toBeCloseTo(0.5, 5);
+    expect(coachAlpha(3)).toBe(0);
+    expect(coachAlpha(10)).toBe(0);
   });
 
   it("never mentions the mouse in the touch hints", () => {

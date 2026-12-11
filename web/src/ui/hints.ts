@@ -31,5 +31,17 @@ export function pauseHints(kind: InputKind): readonly [string, string, string] {
 export const COACH_PRIMARY = "DRAG ANYWHERE TO STEER";
 export const COACH_SECONDARY = "Tap with a second finger to boost";
 
+/** Seconds of steering after which the coach line has done its job. */
+export const COACH_STEER_SECONDS = 3;
+/** The last second of that window is the fade-out. */
+const COACH_FADE_SECONDS = 1;
+
+/** Opacity of the coach line after `steered` seconds of steering: 1, then 0. */
+export function coachAlpha(steered: number): number {
+  const left = COACH_STEER_SECONDS - steered;
+  if (left <= 0) return 0;
+  return Math.min(1, left / COACH_FADE_SECONDS);
+}
+
 /** Toast above RESUME after an automatic pause. */
 export const AUTO_PAUSE_TOAST = "PAUSED  ·  TAB WAS HIDDEN";

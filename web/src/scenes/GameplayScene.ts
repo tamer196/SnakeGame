@@ -43,6 +43,8 @@ import { SnakeRenderer } from "../gfx/SnakeRenderer";
 import { AutoPause } from "../app/autoPause";
 import { Button } from "../ui/Button";
 import { Hud } from "../ui/hud/Hud";
+import { COACH_PRIMARY, COACH_SECONDARY, coachAlpha, COACH_STEER_SECONDS } from "../ui/hints";
+import { Label } from "../ui/text";
 import { PAUSE_HIT, PAUSE_RECT, SOUND_HIT, SOUND_RECT } from "../ui/hud/hitAreas";
 import { ReadyOverlay } from "../ui/hud/ReadyOverlay";
 import { SCENES } from "../app/Scene";
@@ -91,6 +93,11 @@ export class GameplayScene extends Scene implements GameplayPresenter {
   private readonly hud: Hud;
   private readonly pauseButton: Button;
   private readonly soundButton: Button;
+  /** First-touch-round coach: "DRAG ANYWHERE TO STEER", near the arena's bottom edge. */
+  private readonly coachPrimary: Label;
+  private readonly coachSecondary: Label;
+  private coachSteered = 0;
+  private coachShown = false;
   /** The speaker glyph over the mute button, crossed out while muted. */
   private readonly soundIcon = new Graphics();
   private readonly save: SaveData;
@@ -161,6 +168,19 @@ export class GameplayScene extends Scene implements GameplayPresenter {
     this.soundButton.root.mask = this.pauseClip;
     this.root.addChild(this.pauseLayer);
 
+    this.coachPrimary = new Label(game.fonts, game.fonts.body);
+    this.coachSecondary = new Label(game.fonts, game.fonts.tiny);
+    this.coachPrimary.set(COACH_PRIMARY);
+    this.coachSecondary.set(COACH_SECONDARY);
+    // Bottom edge of the arena, left of the centre column: it never covers the
+    // middle of the play field.
+    const coachY = C.ARENA_Y + C.ARENA_H - 64;
+    this.coachPrimary.place(C.WINDOW_W * 0.5, coachY, "center");
+    this.coachSecondary.place(C.WINDOW_W * 0.5, coachY + 30, "center");
+    this.coachPrimary.visible = false;
+    this.coachSecondary.visible = false;
+    this.root.addChild(this.coachPrimary, this.coachSecondary);
+
     // Above everything, unclipped: the card overlaps the arena border by design.
     this.ready = new ReadyOverlay(game.fonts);
     this.root.addChild(this.ready.root);
@@ -201,12 +221,18 @@ export class GameplayScene extends Scene implements GameplayPresenter {
     this.hud.reset();
     this.entered = true;
     this.game.resumeCountdown = false;
+    this.coachSteered = 0;
+    this.coachShown = false;
     this.autoPause?.arm();
     this.syncSound();
   }
 
   override onExit(): void {
     this.entered = false;
+    // Seen once this session: the next round does not repeat it.
+    if (this.coachShown) this.game.coachDone = true;
+    this.coachPrimary.visible = false;
+    this.coachSecondary.visible = false;
     this.autoPause?.disarm();
     this.world.exit();
     if (this.game.particles.root.parent === this.arenaLayer) {
@@ -300,6 +326,7 @@ export class GameplayScene extends Scene implements GameplayPresenter {
     if (pauseClicked) this.pause();
 
     this.world.update(dt, pointer);
+    this.updateCoach(dt);
 
     // The run is over: hand the result to the scene that owns the aftermath
     // (gameplay.py:1161). The world already wrote the save and played the win
@@ -378,6 +405,22 @@ export class GameplayScene extends Scene implements GameplayPresenter {
   private pause(reason?: "auto"): void {
     if (!this.game.registeredScenes().includes(SCENES.PAUSE)) return;
     this.game.pushScene(SCENES.PAUSE, reason ? { reason } : undefined);
+  }
+
+  /** The first touch round of a session: teach the drag, fade once they steer. */
+  private updateCoach(dt: number): void {
+    const input = this.game.input;
+    const on = !this.game.coachDone && input?.lastInput === "touch" && !this.world.finished;
+    if (on) {
+      this.coachShown = true;
+      if (input?.steerActive) this.coachSteered += dt;
+      if (this.coachSteered >= COACH_STEER_SECONDS) this.game.coachDone = true;
+    }
+    const alpha = on ? coachAlpha(this.coachSteered) : 0;
+    this.coachPrimary.visible = alpha > 0;
+    this.coachSecondary.visible = alpha > 0;
+    this.coachPrimary.alpha = alpha;
+    this.coachSecondary.alpha = alpha;
   }
 
   // -------------------------------------------------------------------

@@ -156,6 +156,8 @@ export class Game {
    * the gameplay scene consumes it and replays the ready countdown.
    */
   resumeCountdown = false;
+  /** The touch coach line has been seen (or earned) this session. */
+  coachDone = false;
   /** MOTION setting: glow pulsing, title wobble and grid scroll when true. */
   motionEnabled = true;
 

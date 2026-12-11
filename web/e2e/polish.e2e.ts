@@ -109,10 +109,11 @@ test.describe("touch play on a phone", () => {
         scheme: g.input.scheme,
         target: g.input.getSteerTarget(head.x, head.y),
         head,
-        hintTouch: g.input.lastInput !== "mouse",
+        coach: g.scene.coachPrimary.visible,
       };
     });
     expect(state.kind).toBe("touch");
+    expect(state.coach).toBe(true); // "DRAG ANYWHERE TO STEER" on the first touch round
     expect(state.scheme).toBe("drag");
     expect(state.target).not.toBeNull();
     // Dragging right aims the snake to the right of its head.

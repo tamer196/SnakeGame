@@ -12,12 +12,14 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "verify": "node tools/verify.mjs dist",
-    "verify:device": "node tools/device-verify.mjs"
+    "verify:device": "node tools/device-verify.mjs",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "pixi.js": "^8.6.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.56.1",
     "puppeteer-core": "^25.5.0",
     "typescript": "^5.7.2",
     "vite": "^6.0.5",

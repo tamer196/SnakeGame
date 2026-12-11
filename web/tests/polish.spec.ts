@@ -1,0 +1,435 @@
+/**
+ * PORT-18 web polish: the behaviour behind the touch, pause, sound, keyboard
+ * and reduced-motion acceptance criteria.
+ *
+ * Everything here runs without a GPU or a DOM: the logic was kept out of the
+ * Pixi scenes on purpose (hint copy, focus model, auto-pause trigger, save
+ * defaults), so the scenes only wire it up.
+ */
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { AutoPause, type DocumentLike, type WindowLike } from "../src/app/autoPause";
+import * as C from "../src/core/config";
+import { isMotionReduced, pulse, setMotionReduced } from "../src/core/mathx";
+import { MOTION_EFFECTS, SaveData } from "../src/core/save";
+import { MenuFocus } from "../src/ui/focus";
+import {
+  AUTO_PAUSE_TOAST,
+  COACH_PRIMARY,
+  COACH_SECONDARY,
+  FOOTER_HINT,
+  pauseHints,
+  type InputKind,
+} from "../src/ui/hints";
+import { ButtonState } from "../src/ui/Button";
+import {
+  MIN_TOUCH_DESIGN_PX,
+  PAUSE_HIT,
+  PAUSE_RECT,
+  SOUND_HIT,
+  SOUND_RECT,
+} from "../src/ui/hud/hitAreas";
+import { focusMessage } from "../src/ui/announce";
+import type { UiKeyEvent } from "../src/app/Game";
+
+// ---------------------------------------------------------------------------
+// helpers
+// ---------------------------------------------------------------------------
+
+class MemoryStorage {
+  private map = new Map<string, string>();
+  getItem(k: string): string | null {
+    return this.map.get(k) ?? null;
+  }
+  setItem(k: string, v: string): void {
+    this.map.set(k, String(v));
+  }
+  removeItem(k: string): void {
+    this.map.delete(k);
+  }
+}
+
+const originalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+
+function installStorage(store: MemoryStorage): void {
+  Object.defineProperty(globalThis, "localStorage", { value: store, configurable: true });
+}
+
+function restoreStorage(): void {
+  if (originalStorage === undefined) Reflect.deleteProperty(globalThis, "localStorage");
+  else Object.defineProperty(globalThis, "localStorage", originalStorage);
+}
+
+const key = (k: string, repeat = false): UiKeyEvent => ({ type: "down", key: k, repeat });
+
+/** A fake document + window that can fire the two events auto-pause listens to. */
+function fakeEnv() {
+  const docListeners = new Set<() => void>();
+  const winListeners = new Set<() => void>();
+  const doc: DocumentLike & { hidden: boolean } = {
+    hidden: false,
+    addEventListener: (_t, fn) => void docListeners.add(fn),
+    removeEventListener: (_t, fn) => void docListeners.delete(fn),
+  };
+  const win: WindowLike = {
+    addEventListener: (_t, fn) => void winListeners.add(fn),
+    removeEventListener: (_t, fn) => void winListeners.delete(fn),
+  };
+  return {
+    doc,
+    win,
+    hideTab: () => {
+      doc.hidden = true;
+      docListeners.forEach((f) => f());
+    },
+    showTab: () => {
+      doc.hidden = false;
+      docListeners.forEach((f) => f());
+    },
+    blur: () => winListeners.forEach((f) => f()),
+    listenerCount: () => docListeners.size + winListeners.size,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// touch play: the hints talk about touch, not the mouse
+// ---------------------------------------------------------------------------
+
+describe("hints follow the last input", () => {
+  const kinds: InputKind[] = ["mouse", "touch", "keyboard"];
+
+  it("uses the UX spec copy for each input", () => {
+    expect(FOOTER_HINT.mouse).toBe("MOUSE STEERS  ·  RIGHT-CLICK BOOSTS  ·  ENTER PLAYS");
+    expect(FOOTER_HINT.touch).toBe("DRAG TO STEER  ·  TAP WITH A SECOND FINGER TO BOOST");
+    expect(FOOTER_HINT.keyboard).toBe("ARROWS CHOOSE  ·  ENTER SELECTS  ·  ESC BACK");
+    expect(COACH_PRIMARY).toBe("DRAG ANYWHERE TO STEER");
+    expect(COACH_SECONDARY).toBe("Tap with a second finger to boost");
+    expect(AUTO_PAUSE_TOAST).toBe("PAUSED  ·  TAB WAS HIDDEN");
+  });
+
+  it("never mentions the mouse in the touch hints", () => {
+    const touch = [FOOTER_HINT.touch, ...pauseHints("touch")].join(" ").toLowerCase();
+    expect(touch).not.toContain("mouse");
+    expect(touch).not.toContain("click");
+  });
+
+  it("gives the pause overlay three lines for every input, ending with the resume hint", () => {
+    for (const kind of kinds) {
+      const lines = pauseHints(kind);
+      expect(lines).toHaveLength(3);
+      expect(lines[2]).toBe("ESC OR P RESUMES  ·  M TOGGLES SOUND");
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// pause on tab switch
+// ---------------------------------------------------------------------------
+
+describe("AutoPause: pause when the tab is hidden or the window blurs", () => {
+  it("requests a pause once when the tab is hidden", () => {
+    const env = fakeEnv();
+    const ap = new AutoPause(env.doc, env.win);
+    ap.arm();
+    env.hideTab();
+    expect(ap.consume()).toBe(true);
+    // Reading it clears it: one tab switch is one pause.
+    expect(ap.consume()).toBe(false);
+  });
+
+  it("requests a pause when the window loses focus", () => {
+    const env = fakeEnv();
+    const ap = new AutoPause(env.doc, env.win);
+    ap.arm();
+    env.blur();
+    expect(ap.consume()).toBe(true);
+  });
+
+  it("does not pause when the tab comes back into view", () => {
+    const env = fakeEnv();
+    const ap = new AutoPause(env.doc, env.win);
+    ap.arm();
+    env.showTab();
+    expect(ap.consume()).toBe(false);
+  });
+
+  it("ignores events while an overlay is up or the round is over", () => {
+    const env = fakeEnv();
+    let active = true;
+    const ap = new AutoPause(env.doc, env.win, () => active);
+    ap.arm();
+    active = false; // the pause overlay is on top
+    env.hideTab();
+    env.blur();
+    active = true; // ...and the player resumes
+    // Nothing queued up behind the overlay: resuming must not re-pause.
+    expect(ap.consume()).toBe(false);
+  });
+
+  it("stops listening once disarmed, and drops a pending request", () => {
+    const env = fakeEnv();
+    const ap = new AutoPause(env.doc, env.win);
+    ap.arm();
+    expect(env.listenerCount()).toBe(2);
+    env.blur();
+    ap.disarm();
+    expect(env.listenerCount()).toBe(0);
+    expect(ap.consume()).toBe(false);
+    env.blur();
+    expect(ap.consume()).toBe(false);
+  });
+
+  it("arming twice does not double the listeners (scenes are re-entered)", () => {
+    const env = fakeEnv();
+    const ap = new AutoPause(env.doc, env.win);
+    ap.arm();
+    ap.arm();
+    expect(env.listenerCount()).toBe(2);
+  });
+
+  it("forgets a stale request when re-armed for a new round", () => {
+    const env = fakeEnv();
+    const ap = new AutoPause(env.doc, env.win);
+    ap.arm();
+    env.blur();
+    ap.arm();
+    expect(ap.consume()).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// keyboard: every menu operable, with a visible focus that hides for the pointer
+// ---------------------------------------------------------------------------
+
+describe("MenuFocus: keyboard navigation", () => {
+  it("starts on the primary action with the ring hidden", () => {
+    const f = new MenuFocus();
+    f.reset(0);
+    expect(f.index).toBe(0);
+    expect(f.visible).toBe(false);
+  });
+
+  it("moves with arrows and Tab, wraps at both ends, and shows the ring", () => {
+    const f = new MenuFocus();
+    f.reset(0);
+    f.handle(key("ArrowDown"), 4);
+    expect(f.index).toBe(1);
+    expect(f.visible).toBe(true);
+    f.handle(key("Tab"), 4);
+    expect(f.index).toBe(2);
+    f.handle(key("Tab"), 4, true); // Shift+Tab
+    expect(f.index).toBe(1);
+    f.handle(key("ArrowUp"), 4);
+    f.handle(key("ArrowUp"), 4);
+    expect(f.index).toBe(3); // wrapped from 0 to the last
+    f.handle(key("ArrowDown"), 4);
+    expect(f.index).toBe(0); // and back round
+  });
+
+  it("reads Shift from the key event, so a Shift+Tab inside one frame still goes back", () => {
+    const f = new MenuFocus();
+    f.reset(2);
+    f.handle({ type: "down", key: "Tab", repeat: false, shift: true }, 4);
+    expect(f.index).toBe(1);
+  });
+
+  it("activates on Enter and on Space, without moving", () => {
+    const f = new MenuFocus();
+    f.reset(2);
+    expect(f.handle(key("Enter"), 4)).toBe("activate");
+    expect(f.handle(key(" "), 4)).toBe("activate");
+    expect(f.index).toBe(2);
+  });
+
+  it("ignores key repeats and other keys", () => {
+    const f = new MenuFocus();
+    f.reset(0);
+    expect(f.handle(key("ArrowDown", true), 4)).toBeNull();
+    expect(f.index).toBe(0);
+    expect(f.handle(key("x"), 4)).toBeNull();
+    expect(f.visible).toBe(false);
+  });
+
+  it("hides the ring when the pointer moves, so there are never two highlights", () => {
+    const f = new MenuFocus();
+    f.reset(0);
+    f.handle(key("ArrowDown"), 3);
+    expect(f.visible).toBe(true);
+    f.pointerMoved();
+    expect(f.visible).toBe(false);
+    expect(f.index).toBe(1); // the position is kept for the next key press
+  });
+
+  it("can leave Left and Right to the scene (Settings steps the display mode)", () => {
+    const f = new MenuFocus();
+    f.reset(1);
+    f.handle(key("ArrowLeft"), 4, false, false);
+    f.handle(key("ArrowRight"), 4, false, false);
+    expect(f.index).toBe(1);
+    expect(f.visible).toBe(false);
+  });
+
+  it("clamps when the list shrinks, e.g. the reset confirmation swaps buttons", () => {
+    const f = new MenuFocus();
+    f.reset(9);
+    f.clamp(3);
+    expect(f.index).toBe(2);
+    f.clamp(0);
+    expect(f.index).toBe(0);
+  });
+
+  it("reports a keyboard move exactly once, for the screen-reader announcement", () => {
+    const f = new MenuFocus();
+    f.reset(0);
+    f.handle(key("ArrowDown"), 3);
+    expect(f.consumeMoved()).toBe(true);
+    expect(f.consumeMoved()).toBe(false);
+    f.handle(key("Enter"), 3);
+    expect(f.consumeMoved()).toBe(false);
+  });
+
+  it("words the announcement like the spec: name, role, position", () => {
+    expect(focusMessage("PLAY", 0, 4)).toBe("Play, button, 1 of 4");
+    expect(focusMessage("SOUND:  OFF", 2, 6)).toBe("Sound: off, button, 3 of 6");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// touch targets
+// ---------------------------------------------------------------------------
+
+describe("Button hit areas: small touch targets can be larger than they look", () => {
+  const drawn = { ...PAUSE_RECT };
+  const hit = { ...PAUSE_HIT };
+
+  it("answers a tap in the enlarged area but outside the drawn rect", () => {
+    const b = new ButtonState({ ...drawn });
+    b.hitRect = { ...hit };
+    // 20 px above the drawn button, inside the hit area.
+    expect(b.handlePointer({ type: "down", x: 920, y: 12, button: 0 })).toBe(false);
+    expect(b.handlePointer({ type: "up", x: 920, y: 12, button: 0 })).toBe(true);
+  });
+
+  it("without a hit area, the same tap misses", () => {
+    const b = new ButtonState({ ...drawn });
+    b.handlePointer({ type: "down", x: 920, y: 12, button: 0 });
+    expect(b.handlePointer({ type: "up", x: 920, y: 12, button: 0 })).toBe(false);
+  });
+
+  it("still ignores taps beyond the enlarged area", () => {
+    const b = new ButtonState({ ...drawn });
+    b.hitRect = { ...hit };
+    b.handlePointer({ type: "down", x: 960, y: 40, button: 0 });
+    expect(b.handlePointer({ type: "up", x: 960, y: 40, button: 0 })).toBe(false);
+  });
+
+  it("every HUD touch target reaches 82 design px (44 CSS px at the 0.54 phone scale)", () => {
+    for (const area of [PAUSE_HIT, SOUND_HIT]) {
+      expect(area.w).toBeGreaterThanOrEqual(MIN_TOUCH_DESIGN_PX);
+      // The strip itself is 78 tall; the area never reaches the arena below it.
+      expect(area.h).toBe(C.HUD_H);
+      expect(area.y).toBe(0);
+    }
+    // The mute button is drawn at 44 design px, as the spec says.
+    expect(SOUND_RECT.w).toBe(44);
+    expect(SOUND_RECT.h).toBe(44);
+  });
+
+  it("the two HUD hit areas never overlap, so a tap is never ambiguous", () => {
+    expect(PAUSE_HIT.x + PAUSE_HIT.w).toBeLessThanOrEqual(SOUND_HIT.x);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// saved best scores and sound survive a reload
+// ---------------------------------------------------------------------------
+
+describe("persistence across a reload", () => {
+  afterEach(() => restoreStorage());
+
+  it("keeps the best score of each world, per difficulty", () => {
+    installStorage(new MemoryStorage());
+    const save = new SaveData("polish-best");
+    save.record(0, 1200, 2, C.DIFF_NORMAL);
+    save.record(3, 4400, 3, C.DIFF_NORMAL);
+    save.record(3, 800, 1, C.DIFF_NORMAL); // a worse run must not overwrite
+    expect(save.save()).toBe(true);
+
+    const back = SaveData.load("polish-best");
+    expect(back.bestFor(0, C.DIFF_NORMAL)).toBe(1200);
+    expect(back.bestFor(3, C.DIFF_NORMAL)).toBe(4400);
+    expect(back.bestFor(5, C.DIFF_NORMAL)).toBe(0); // no score yet: nothing to show
+  });
+
+  it("keeps the mute setting", () => {
+    installStorage(new MemoryStorage());
+    const save = new SaveData("polish-mute");
+    save.setMuted(true);
+    save.save();
+    expect(SaveData.load("polish-mute").muted).toBe(true);
+
+    const again = SaveData.load("polish-mute");
+    again.setMuted(false);
+    again.save();
+    expect(SaveData.load("polish-mute").muted).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// reduced motion
+// ---------------------------------------------------------------------------
+
+describe("reduced motion", () => {
+  afterEach(() => setMotionReduced(false));
+
+  it("MOTION, SHAKE and GRAIN start OFF when the OS asks and the player has not chosen", () => {
+    const save = new SaveData("polish-os");
+    for (const flag of MOTION_EFFECTS) expect(save.effectEnabled(flag, true)).toBe(false);
+    // The heavy-but-not-motion switches are unaffected.
+    expect(save.effectEnabled("bloom", true)).toBe(true);
+    expect(save.effectEnabled("scanlines", true)).toBe(true);
+  });
+
+  it("everything starts ON when the OS does not ask", () => {
+    const save = new SaveData("polish-os2");
+    for (const flag of [...MOTION_EFFECTS, "bloom", "scanlines"]) {
+      expect(save.effectEnabled(flag)).toBe(true);
+      expect(save.effectEnabled(flag, false)).toBe(true);
+    }
+  });
+
+  it("the player's own choice always wins, in both directions", () => {
+    installStorage(new MemoryStorage());
+    try {
+      const save = new SaveData("polish-choice");
+      save.setEffect("motion", true); // switched on despite the OS setting
+      save.setEffect("shake", false); // switched off with the OS setting off
+      save.save();
+
+      const back = SaveData.load("polish-choice");
+      expect(back.effectEnabled("motion", true)).toBe(true);
+      expect(back.effectEnabled("shake", false)).toBe(false);
+      // Not chosen yet: still follows the OS.
+      expect(back.effectEnabled("grain", true)).toBe(false);
+    } finally {
+      restoreStorage();
+    }
+  });
+
+  it("MOTION off holds every glow still instead of pulsing", () => {
+    const samples = [0, 0.7, 1.9, 3.3, 8.1].map((t) => pulse(t, 2));
+    expect(new Set(samples).size).toBeGreaterThan(1); // moving by default
+
+    setMotionReduced(true);
+    expect(isMotionReduced()).toBe(true);
+    const still = [0, 0.7, 1.9, 3.3, 8.1].map((t) => pulse(t, 2));
+    expect(new Set(still).size).toBe(1);
+    // The static glow is kept, not blacked out.
+    expect(still[0]).toBeGreaterThan(0.3);
+    expect(still[0]).toBeLessThanOrEqual(1);
+
+    setMotionReduced(false);
+    expect(pulse(0.7, 2)).toBe(samples[1]);
+  });
+});

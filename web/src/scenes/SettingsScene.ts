@@ -973,9 +973,13 @@ export class SettingsScene extends Scene {
     for (const ev of this.game.keyEvents) {
       if (ev.type !== "down" || ev.repeat) continue;
       // Left/Right keep stepping the display mode; Tab and Up/Down move focus.
+      // Focus starts on the first control (the display arrows), which Enter must
+      // not trigger blind: the first Enter or Space only reveals the ring.
+      const wasVisible = this.focus.visible;
       if (this.focus.handle(ev, active.length, shift, false) === "activate") {
         const target = active[this.focus.index];
-        if (target) fired ??= String(target.data);
+        if (target && wasVisible) fired ??= String(target.data);
+        else if (target) announceFocus(active, this.focus.index);
         continue;
       }
       const k = ev.key.toLowerCase();

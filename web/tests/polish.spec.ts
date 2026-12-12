@@ -13,6 +13,8 @@ import { AutoPause, type DocumentLike, type WindowLike } from "../src/app/autoPa
 import * as C from "../src/core/config";
 import { isMotionReduced, pulse, setMotionReduced } from "../src/core/mathx";
 import { MOTION_EFFECTS, SaveData } from "../src/core/save";
+import { GameplayWorld, READY_TIME } from "../src/game/GameplayWorld";
+import { RecordingPresenter } from "../src/game/presenter";
 import { MenuFocus } from "../src/ui/focus";
 import {
   AUTO_PAUSE_TOAST,
@@ -210,6 +212,126 @@ describe("AutoPause: pause when the tab is hidden or the window blurs", () => {
 });
 
 // ---------------------------------------------------------------------------
+// the countdown replayed after an automatic pause
+// ---------------------------------------------------------------------------
+
+/** The opening countdown, rounded up, in seconds. */
+const READY_SECONDS = Math.ceil(READY_TIME);
+
+describe("GameplayWorld: the resume countdown holds the world still", () => {
+  const POINTER = { x: 640, y: 392, boost: false };
+  const FRAME = 1 / 60;
+
+  function makeWorld(levelIndex: number) {
+    const world = new GameplayWorld({
+      save: new SaveData("polish-resume"),
+      presenter: new RecordingPresenter(),
+      seed: 0x1234,
+    });
+    world.enter({ levelIndex, difficulty: "normal", mode: C.MODE_FREE });
+    return world;
+  }
+
+  /** Every numeric field of every obstacle: if anything moves or animates, this changes. */
+  function hazards(world: GameplayWorld): string {
+    return JSON.stringify(
+      [...world.obstacles].map((ob) =>
+        Object.entries(ob as unknown as Record<string, unknown>)
+          .filter(([, v]) => typeof v === "number")
+          .map(([k, v]) => [k, v]),
+      ),
+    );
+  }
+
+  function run(world: GameplayWorld, seconds: number): void {
+    for (let i = 0; i < Math.round(seconds / FRAME); i++) world.update(FRAME, POINTER);
+  }
+
+  /** A level whose hazards visibly move during the ordinary opening countdown. */
+  function levelWithMovingHazards(): number {
+    for (let i = 0; i < 12; i++) {
+      const w = makeWorld(i);
+      const before = hazards(w);
+      run(w, 1);
+      if (hazards(w) !== before) return i;
+    }
+    throw new Error("no level has moving hazards");
+  }
+
+  it("keeps the opening countdown's hazards live, as before", () => {
+    const level = levelWithMovingHazards();
+    const w = makeWorld(level);
+    const before = hazards(w);
+    run(w, 1);
+    expect(w.resumeHold).toBe(false);
+    expect(hazards(w)).not.toBe(before);
+  });
+
+  it("freezes hazards, food and both clocks while the replayed countdown runs", () => {
+    const level = levelWithMovingHazards();
+    const w = makeWorld(level);
+    run(w, READY_SECONDS + 0.5); // into the live round
+    expect(w.readyTimer).toBe(0);
+
+    w.beginResumeCountdown();
+    expect(w.resumeHold).toBe(true);
+    expect(w.readyTimer).toBeCloseTo(3, 6);
+
+    const frozen = { hazards: hazards(w), clock: w.clockT, hazardT: w.hazardT };
+    run(w, 2.5); // most of the countdown
+    expect(w.readyTimer).toBeGreaterThan(0);
+    expect(hazards(w)).toBe(frozen.hazards); // nothing can sweep onto the frozen snake
+    expect(w.clockT).toBe(frozen.clock);
+    expect(w.hazardT).toBe(frozen.hazardT);
+  });
+
+  it("lets the world run again once the countdown is over", () => {
+    const level = levelWithMovingHazards();
+    const w = makeWorld(level);
+    run(w, READY_SECONDS + 0.5);
+    w.beginResumeCountdown();
+    run(w, 3.2); // past the end of the countdown
+    expect(w.readyTimer).toBe(0);
+    expect(w.resumeHold).toBe(false);
+    expect(w.goTimer).toBeGreaterThan(0);
+
+    const before = hazards(w);
+    const clock = w.clockT;
+    run(w, 0.5);
+    expect(hazards(w)).not.toBe(before);
+    expect(w.clockT).toBeGreaterThan(clock);
+  });
+
+  it("does not let the countdown expire the combo window", () => {
+    const w = makeWorld(0);
+    run(w, READY_SECONDS + 0.5);
+    w.combo = 3;
+    w.lastPickupT = w.clockT - 0.05;
+
+    w.beginResumeCountdown();
+    run(w, 3.2); // longer than any combo window
+    run(w, 0.1); // one live step: the combo check runs again
+    expect(w.combo).toBe(3);
+  });
+
+  it("is a no-op once the run is over", () => {
+    const w = makeWorld(0);
+    w.finished = true;
+    w.beginResumeCountdown();
+    expect(w.resumeHold).toBe(false);
+    expect(w.readyTimer).toBe(READY_TIME);
+  });
+
+  it("a fresh level starts without the hold", () => {
+    const w = makeWorld(0);
+    run(w, READY_SECONDS + 0.5);
+    w.beginResumeCountdown();
+    w.enter({ levelIndex: 1, difficulty: "normal", mode: C.MODE_FREE });
+    expect(w.resumeHold).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // keyboard: every menu operable, with a visible focus that hides for the pointer
 // ---------------------------------------------------------------------------
 
@@ -383,7 +505,7 @@ describe("Button hit areas: small touch targets can be larger than they look", (
     expect(b.handlePointer({ type: "up", x: 960, y: 40, button: 0 })).toBe(false);
   });
 
-  it("every HUD touch target reaches 82 design px (44 CSS px at the 0.54 phone scale)", () => {
+  it("every HUD touch target is at least 82 design px wide (44 CSS px at the 0.54 phone scale) and as tall as the strip", () => {
     for (const area of [PAUSE_HIT, SOUND_HIT]) {
       expect(area.w).toBeGreaterThanOrEqual(MIN_TOUCH_DESIGN_PX);
       // The strip itself is 78 tall; the area never reaches the arena below it.

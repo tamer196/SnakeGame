@@ -50,7 +50,7 @@ import { PAUSE_HIT, PAUSE_RECT, SOUND_HIT, SOUND_RECT } from "../ui/hud/hitAreas
 import { ReadyOverlay } from "../ui/hud/ReadyOverlay";
 import { SCENES } from "../app/Scene";
 
-import { GameplayWorld, READY_TIME, type Popup } from "../game/GameplayWorld";
+import { GameplayWorld, type Popup } from "../game/GameplayWorld";
 import type {
   BurstOptions,
   GameplayPresenter,
@@ -295,10 +295,7 @@ export class GameplayScene extends Scene implements GameplayPresenter {
     // does not restart under the player's thumb.
     if (this.game.resumeCountdown) {
       this.game.resumeCountdown = false;
-      if (!this.world.finished) {
-        this.world.readyTimer = READY_TIME;
-        this.world.goTimer = 0;
-      }
+      this.world.beginResumeCountdown();
     }
 
     let pauseClicked = false;

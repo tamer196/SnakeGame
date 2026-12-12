@@ -232,6 +232,24 @@ test("the title menu works from the keyboard, and the ring hides when the mouse 
   await page.waitForFunction(() => (window as AnyWin).game.scene.focus === undefined);
 });
 
+test("Settings: the first Enter reveals the focus ring instead of changing the display mode", async ({ page }) => {
+  await boot(page);
+  await page.evaluate(() => (window as AnyWin).game.switchScene("settings"));
+  await page.waitForFunction(() => (window as AnyWin).game.scene.focus !== undefined);
+  await frames(page, 6);
+  const before = await page.evaluate(() => (window as AnyWin).game.displayMode);
+
+  await page.keyboard.press("Enter");
+  await frames(page, 4);
+  const after = await page.evaluate(() => {
+    const g = (window as AnyWin).game;
+    return { mode: g.displayMode, visible: g.scene.focus.visible, index: g.scene.focus.index };
+  });
+  expect(after.mode).toBe(before); // nothing was flipped blind
+  expect(after.visible).toBe(true); // the ring now shows where focus is
+  expect(after.index).toBe(0);
+});
+
 test("pause menu: focus starts on RESUME, Enter resumes, and the focused item is announced", async ({ page }) => {
   await boot(page);
   await startRound(page);

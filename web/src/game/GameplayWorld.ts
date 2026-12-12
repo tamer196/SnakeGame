@@ -226,6 +226,14 @@ export class GameplayWorld {
   elapsed = 0;
   clockT = 0;
   hazardT = 0;
+  /**
+   * True during the countdown replayed after an automatic pause. The snake is
+   * frozen then, so the rest of the world must be too: a moving hazard could
+   * otherwise sweep onto a snake that cannot steer, and the world clock would
+   * quietly expire the combo window. The countdown that opens a level leaves
+   * this false and keeps its usual live hazards.
+   */
+  resumeHold = false;
   readyTimer = READY_TIME;
   goTimer = 0;
   portalLock = 0;
@@ -327,6 +335,7 @@ export class GameplayWorld {
     this.clockT = 0;
     this.readyTimer = READY_TIME;
     this.goTimer = 0;
+    this.resumeHold = false;
     this.portalLock = 0;
     this.finished = false;
     this.won = false;
@@ -411,6 +420,17 @@ export class GameplayWorld {
   // the frame
   // =====================================================================
 
+  /**
+   * Replay the ready countdown after an automatic pause, with the world held
+   * still underneath it (see {@link resumeHold}). No-op once the run is over.
+   */
+  beginResumeCountdown(): void {
+    if (this.finished) return;
+    this.readyTimer = READY_TIME;
+    this.goTimer = 0;
+    this.resumeHold = true;
+  }
+
   update(rawDt: number, pointer: Pointer): void {
     const dt = clamp(rawDt, 0, C.MAX_DT);
     try {
@@ -424,9 +444,12 @@ export class GameplayWorld {
     // The simulation clock. Slow motion scales this and nothing else, which is
     // what lets a hit freeze the world while the HUD keeps breathing.
     const sdt = clamp(dt * clamp(this.presenter.timeScale(), 0.05, 1), 0, C.MAX_DT);
-    this.clockT += sdt;
+    const held = this.resumeHold && this.readyTimer > 0 && !this.finished;
+    // Held: neither clock moves, so hazards, food and the combo window all
+    // pick up exactly where the pause left them.
+    if (!held) this.clockT += sdt;
     const hdt = sdt * this.hazardMult;
-    this.hazardT += hdt;
+    if (!held) this.hazardT += hdt;
 
     for (const p of this.popups) {
       p.y += p.vy * dt;
@@ -446,11 +469,14 @@ export class GameplayWorld {
     if (this.readyTimer > 0) {
       this.readyTimer -= dt;
       this.snake.setTarget(pointer.x, pointer.y);
-      updateObstacles(this.obstacles, hdt, this.hazardT);
-      this.food.update(sdt, this.clockT);
-      this.runes.update(sdt, this.clockT);
+      if (!held) {
+        updateObstacles(this.obstacles, hdt, this.hazardT);
+        this.food.update(sdt, this.clockT);
+        this.runes.update(sdt, this.clockT);
+      }
       if (this.readyTimer <= 0) {
         this.readyTimer = 0;
+        this.resumeHold = false;
         this.goTimer = GO_TIME;
         this.presenter.audio("start");
       }

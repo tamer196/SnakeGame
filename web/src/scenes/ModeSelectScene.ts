@@ -52,6 +52,7 @@ import { Button } from "../ui/Button";
 import { setUiGlow, uiGlowSprite } from "../ui/glow";
 import { Label } from "../ui/text";
 import { wrapText } from "../ui/wrap";
+import { modeFooter } from "../ui/hints";
 
 /**
  * `seen_beats` files level beats under their zero-based index (0..11). The
@@ -617,9 +618,7 @@ export class ModeSelectScene extends Scene {
     });
 
     this.back.draw(theme, t);
-    this.footer.set(
-      "CLICK A CARD TO PLAY  -  CLICK A DIFFICULTY TO CHANGE IT  -  ESC GOES BACK",
-    );
+    this.footer.set(modeFooter(this.game.input?.lastInput ?? "mouse"));
     this.footer.setColor(shade(theme.textDim, 0.85));
     this.footer.place(C.WINDOW_W - MARGIN, BACK_RECT.y + BACK_RECT.h * 0.5 - 8, "right");
   }

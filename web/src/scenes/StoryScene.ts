@@ -51,6 +51,7 @@ import { Button, hits } from "../ui/Button";
 import { Label } from "../ui/text";
 import { wrapText } from "../ui/wrap";
 import { isChapterCard, normaliseCards, type StoryCardView } from "./story/cards";
+import { storyReveal } from "../ui/hints";
 
 // --------------------------------------------------------------------------
 // Layout (story_scene.py:69-97). Authored against the 1280x720 canvas.
@@ -244,7 +245,6 @@ export class StoryScene extends Scene {
 
     this.counterLabel = new Label(fonts, fonts.get(14));
     this.hintLabel = new Label(fonts, fonts.get(15));
-    this.hintLabel.set("CLICK TO REVEAL");
     this.continueBtn = new Button(fonts, CONTINUE_RECT, "CONTINUE", {
       style: "primary",
       font: fonts.get(30, true),
@@ -946,6 +946,7 @@ export class StoryScene extends Scene {
 
     // -- chrome (never fades with the card) ---------------------------------
     this.hintLabel.visible = !this.done;
+    this.hintLabel.set(storyReveal(this.game.input?.lastInput ?? "mouse"));
     if (!this.done) {
       const dim = shade(theme.textDim, 0.95);
       this.hintLabel.setColor(shade(dim, 0.45 + 0.35 * pulse(t, 2.4)));

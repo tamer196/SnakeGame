@@ -52,6 +52,7 @@ import { arcPath, setUiGlow, uiGlowSprite } from "../ui/glow";
 import { Panel } from "../ui/panel";
 import { Label } from "../ui/text";
 import { wrapText } from "../ui/wrap";
+import { levelBriefing, levelCta } from "../ui/hints";
 
 /** Grid geometry. level_select.py:57-73 */
 const COLS = 3;
@@ -1089,7 +1090,7 @@ export class LevelSelectScene extends Scene {
       col = hovered.color;
     } else if (rec.unlocked) {
       headText = "BRIEFING";
-      bodyText = level.hint;
+      bodyText = levelBriefing(level, this.game.input?.scheme ?? "mouse");
       col = theme.text;
     } else {
       headText = "LOCKED";
@@ -1116,7 +1117,7 @@ export class LevelSelectScene extends Scene {
     const cta = this.detailLabels[11]!;
     cta.visible = rec.unlocked;
     if (rec.unlocked) {
-      cta.set("CLICK THE CARD TO PLAY");
+      cta.set(levelCta(this.game.input?.lastInput ?? "mouse"));
       cta.setColor(lerpColor(theme.textDim, theme.accent, 0.55 + 0.45 * pulse(t, 3.0)));
       cta.place(
         DETAIL_RECT.x + DETAIL_RECT.w - 22,

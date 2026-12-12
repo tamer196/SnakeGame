@@ -44,7 +44,7 @@ import { AutoPause } from "../app/autoPause";
 import { Button } from "../ui/Button";
 import { Hud } from "../ui/hud/Hud";
 import { announce, soundMessage } from "../ui/announce";
-import { COACH_PRIMARY, COACH_SECONDARY, coachAlpha, COACH_STEER_SECONDS } from "../ui/hints";
+import { COACH_PRIMARY, COACH_SECONDARY, COACH_STEER_SECONDS, coachAlpha, levelBriefing } from "../ui/hints";
 import { Label } from "../ui/text";
 import { PAUSE_HIT, PAUSE_RECT, SOUND_HIT, SOUND_RECT } from "../ui/hud/hitAreas";
 import { ReadyOverlay } from "../ui/hud/ReadyOverlay";
@@ -380,10 +380,7 @@ export class GameplayScene extends Scene implements GameplayPresenter {
       // Level 1's hint is the only one that names an input device, and the
       // Python it came from names a mouse. Telling a phone player to hold the
       // right button is worse than saying nothing.
-      levelHint:
-        this.game.input?.scheme === "mouse"
-          ? world.level.hint
-          : world.level.hintTouch ?? world.level.hint,
+      levelHint: levelBriefing(world.level, this.game.input?.scheme ?? "mouse"),
       goalFood: world.level.goalFood,
       difficultyLabel: world.diff.hudLabel,
       difficultyColor: world.diff.color,

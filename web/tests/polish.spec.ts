@@ -16,8 +16,15 @@ import { MOTION_EFFECTS, SaveData } from "../src/core/save";
 import { GameplayWorld, READY_TIME } from "../src/game/GameplayWorld";
 import { RecordingPresenter } from "../src/game/presenter";
 import { MenuFocus } from "../src/ui/focus";
+import { getLevel } from "../src/core/level";
 import {
   AUTO_PAUSE_TOAST,
+  levelBriefing,
+  levelCta,
+  modeFooter,
+  settingsPreviewHint,
+  storyReveal,
+  subtitleFor,
   COACH_PRIMARY,
   COACH_STEER_SECONDS,
   coachAlpha,
@@ -208,6 +215,64 @@ describe("AutoPause: pause when the tab is hidden or the window blurs", () => {
     env.blur();
     ap.arm();
     expect(ap.consume()).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// PORT-59: no screen a touch player can reach names the mouse or a click
+// ---------------------------------------------------------------------------
+
+describe("copy on Level Select, Mode Select, Story, Settings and the title", () => {
+  const NAMES_A_MOUSE = /mouse|click|hover|esc|right-click/i;
+  const NAMES_A_CLICK = /mouse|click|hover/i;
+
+  const screens = (kind: InputKind): Record<string, string> => ({
+    "level select CTA": levelCta(kind),
+    "mode select footer": modeFooter(kind),
+    "story reveal": storyReveal(kind),
+    "settings preview": settingsPreviewHint(kind),
+    "title tagline": subtitleFor(kind, "a mouse-driven arcade odyssey"),
+  });
+
+  it("says tap, never click, mouse, hover or Esc, on touch", () => {
+    for (const [name, text] of Object.entries(screens("touch"))) {
+      expect(text, name).not.toMatch(NAMES_A_MOUSE);
+    }
+    expect(levelCta("touch")).toBe("TAP THE CARD TO PLAY");
+    expect(modeFooter("touch")).toBe("TAP A CARD TO PLAY  ·  TAP A DIFFICULTY TO CHANGE IT");
+    expect(storyReveal("touch")).toBe("TAP TO REVEAL");
+    expect(subtitleFor("touch", "a mouse-driven arcade odyssey")).toBe("a touch-driven arcade odyssey");
+  });
+
+  it("names keys, not the mouse, for the keyboard", () => {
+    // The title tagline is the desktop brand line, not instruction, so it stays.
+    const { "title tagline": _tagline, ...instructions } = screens("keyboard");
+    for (const [name, text] of Object.entries(instructions)) {
+      expect(text, name).not.toMatch(NAMES_A_CLICK);
+    }
+    // The hidden Free Play shortcut is now written on screen.
+    expect(modeFooter("keyboard")).toContain("F FREE PLAY");
+  });
+
+  it("keeps the original desktop wording for the mouse", () => {
+    expect(levelCta("mouse")).toBe("CLICK THE CARD TO PLAY");
+    expect(modeFooter("mouse")).toBe(
+      "CLICK A CARD TO PLAY  -  CLICK A DIFFICULTY TO CHANGE IT  -  ESC GOES BACK",
+    );
+    expect(storyReveal("mouse")).toBe("CLICK TO REVEAL");
+    expect(subtitleFor("mouse", "a mouse-driven arcade odyssey")).toBe("a mouse-driven arcade odyssey");
+  });
+
+  it("every level's briefing is touch-safe on a phone or tablet, and unchanged for a mouse", () => {
+    for (let i = 0; i < 12; i++) {
+      const level = getLevel(i);
+      for (const scheme of ["drag", "offset"]) {
+        expect(levelBriefing(level, scheme), `level ${i + 1} on ${scheme}`).not.toMatch(
+          /mouse|click/i,
+        );
+      }
+      expect(levelBriefing(level, "mouse")).toBe(level.hint);
+    }
   });
 });
 

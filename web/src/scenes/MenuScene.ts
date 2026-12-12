@@ -49,7 +49,7 @@ import { Button, type ButtonStyle } from "../ui/Button";
 import { announceFocus } from "../ui/announce";
 import { FocusRing, MenuFocus } from "../ui/focus";
 import { grouped } from "../ui/format";
-import { FOOTER_HINT } from "../ui/hints";
+import { FOOTER_HINT, subtitleFor } from "../ui/hints";
 import { uiGlowSprite, setUiGlow } from "../ui/glow";
 import { Panel } from "../ui/panel";
 import { Label, glyphTexture } from "../ui/text";
@@ -707,7 +707,8 @@ export class MenuScene extends Scene {
     this.titleRight.position.set(x + split, top - wob);
     this.titleBody.position.set(x, top);
 
-    this.subtitle.set(`${C.GAME_SUBTITLE.toUpperCase()}   -   ${theme.name.toUpperCase()}`);
+    const tagline = subtitleFor(this.game.input?.lastInput ?? "mouse", C.GAME_SUBTITLE);
+    this.subtitle.set(`${tagline.toUpperCase()}   -   ${theme.name.toUpperCase()}`);
     this.subtitle.setColor(lerpColor(theme.textDim, theme.accent, 0.35 + 0.25 * breathe));
     this.subtitle.place(cx, top + this.titleH + 6, "center");
   }

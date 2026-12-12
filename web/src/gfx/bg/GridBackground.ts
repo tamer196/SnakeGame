@@ -17,7 +17,7 @@
 
 import type { Graphics } from "pixi.js";
 
-import { clamp } from "../../core/mathx";
+import { clamp, isMotionReduced } from "../../core/mathx";
 import { toHex, type RGB } from "../../core/palette";
 import { cssRgb, paintRadial } from "../textures";
 import { Background, MARGIN, type ParallaxLayer } from "./Background";
@@ -180,7 +180,8 @@ export class GridBackground extends Background {
     // Only the vertical half of the parallax reaches the rungs; the Python
     // discards the horizontal component, and a rung spans the arena anyway.
     const py = this.par(0.85)[1];
-    const phase = (this.t * GridBackground.SCROLL) % 1.0;
+    // Reduced motion freezes the lattice: the rungs stop rushing out.
+    const phase = isMotionReduced() ? 0 : (this.t * GridBackground.SCROLL) % 1.0;
     const hot = this.sweep * GridBackground.ROWS;
     for (let i = 1; i <= GridBackground.ROWS; i++) {
       const z = i - phase;
@@ -196,7 +197,7 @@ export class GridBackground extends Background {
     }
 
     // A breathing sliver of light sitting exactly on the horizon.
-    const beat = 0.55 + 0.45 * Math.sin(this.t * 1.7);
+    const beat = isMotionReduced() ? 0.8 : 0.55 + 0.45 * Math.sin(this.t * 1.7);
     const hy = this.horizon + this.par(0.3)[1];
     g.rect(0, hy - 1, this.w, 2).fill({
       color: toHex(this.mix(this.theme.accent, this.theme.text, 0.35 * beat)),

@@ -24,7 +24,7 @@ import { Container, Rectangle, Sprite, Texture } from "pixi.js";
 import type { Game } from "../app/Game";
 import { Scene, SCENES, type SceneEnterArgs } from "../app/Scene";
 import * as C from "../core/config";
-import { clamp, easeOutBack, easeOutCubic, pulse } from "../core/mathx";
+import { clamp, easeOutBack, easeOutCubic, isMotionReduced, pulse } from "../core/mathx";
 import { getLevel } from "../core/level";
 import {
   UI_WHITE,
@@ -38,6 +38,9 @@ import type { SaveData } from "../core/save";
 import type { Audio } from "../audio";
 import { canvasTexture, context2d, createCanvas, cssRgb, whiteTexture } from "../gfx/textures";
 import { Button } from "../ui/Button";
+import { announce, announceFocus } from "../ui/announce";
+import { FocusRing, MenuFocus } from "../ui/focus";
+import { AUTO_PAUSE_TOAST, pauseHints } from "../ui/hints";
 import { Panel } from "../ui/panel";
 import { Label } from "../ui/text";
 
@@ -58,11 +61,8 @@ const BUTTON_TOP = 168;
 const RULE_W = PANEL_W - 120;
 const RULE_Y = 118;
 
-const HINTS = [
-  "MOVE   steer with the mouse",
-  "BOOST  hold the right mouse button",
-  "PAUSE  Esc or P",
-] as const;
+/** Three footer lines: steer, boost, resume. Wording follows the last input. */
+const HINT_COUNT = 3;
 
 const SPECS: ReadonlyArray<readonly [string, string, "primary" | "ghost" | "danger"]> = [
   ["resume", "RESUME", "primary"],
@@ -125,6 +125,12 @@ export class PauseScene extends Scene {
   private levelIndex = 0;
   private levelName = "";
   private closing = false;
+  /** True when the pause was automatic (tab hidden or window blurred). */
+  private auto = false;
+
+  private readonly focus = new MenuFocus();
+  private readonly ring = new FocusRing();
+  private readonly toast: Label;
 
   private readonly blur = new Sprite();
   private readonly scrim = new Sprite(whiteTexture());
@@ -153,6 +159,8 @@ export class PauseScene extends Scene {
 
     this.root.addChild(this.blur, this.scrim, this.panel, this.title, this.rule);
     this.root.addChild(this.levelLabel, this.caption);
+    this.toast = new Label(game.fonts, game.fonts.tiny);
+    this.root.addChild(this.toast);
 
     const panelX = (C.WINDOW_W - PANEL_W) * 0.5;
     const panelY = (C.WINDOW_H - PANEL_H) * 0.5;
@@ -171,12 +179,12 @@ export class PauseScene extends Scene {
     });
     void panelX;
 
-    for (let i = 0; i < HINTS.length; i++) {
+    for (let i = 0; i < HINT_COUNT; i++) {
       const l = new Label(game.fonts, game.fonts.tiny);
-      l.set(HINTS[i]!);
       this.hints.push(l);
       this.root.addChild(l);
     }
+    this.root.addChild(this.ring.root);
 
     this.blur.position.set(0, 0);
   }
@@ -190,6 +198,8 @@ export class PauseScene extends Scene {
     this.t = 0;
     this.intro = 0;
     this.closing = false;
+    this.auto = args?.["reason"] === "auto";
+    this.focus.reset(0);
 
     const override = args?.["levelIndex"];
     this.levelIndex = Math.max(
@@ -204,6 +214,7 @@ export class PauseScene extends Scene {
 
     this.snapshot();
     this.syncSoundLabel();
+    announce(this.auto ? "Paused. The tab was hidden." : "Paused.");
   }
 
   override onExit(): void {
@@ -275,6 +286,9 @@ export class PauseScene extends Scene {
       case "resume":
         this.closing = true;
         this.cue("click");
+        // After an automatic pause the run must not restart under the
+        // player's thumb: ask it to replay the ready countdown.
+        if (this.auto) this.game.resumeCountdown = true;
         this.game.popScene();
         break;
       case "restart":
@@ -336,13 +350,17 @@ export class PauseScene extends Scene {
     // is derived from it - the same order as the Python's pump.
     let fired: string | null = null;
     for (const ev of this.game.uiEvents) {
+      if (ev.type === "move") this.focus.pointerMoved();
       for (const b of this.buttons) {
         if (b.handlePointer(ev) && fired === null) fired = String(b.data);
       }
     }
+    const shift = this.game.keysDown.has("Shift");
     for (const ev of this.game.keyEvents) {
       if (ev.type !== "down" || ev.repeat) continue;
-      if (ev.key === "Escape" || ev.key === "p" || ev.key === " ") fired ??= "resume";
+      if (this.focus.handle(ev, this.buttons.length, shift) === "activate") {
+        fired ??= String(this.buttons[this.focus.index]?.data ?? "resume");
+      } else if (ev.key === "Escape" || ev.key === "p") fired ??= "resume";
       else if (ev.key === "r") fired ??= "restart";
       else if (ev.key === "m") fired ??= "sound";
       else if (ev.key === "s" || ev.key === "o") fired ??= "settings";
@@ -351,7 +369,9 @@ export class PauseScene extends Scene {
     // ease_out_back overshoots, so the panel settles with a little bounce.
     // The buttons ride the same offset, which keeps their hit rects exactly
     // where they are drawn.
-    const offset = Math.round((1 - easeOutBack(this.intro)) * INTRO_RISE);
+    const offset = isMotionReduced()
+      ? 0
+      : Math.round((1 - easeOutBack(this.intro)) * INTRO_RISE);
     // Settings can be stacked on top of this scene and flip mute while it is
     // there, so the label is re-read rather than only written by our toggle.
     this.syncSoundLabel();
@@ -362,6 +382,7 @@ export class PauseScene extends Scene {
       const was = b.hovered;
       b.update(d, this.game.pointer);
       if (b.hovered && !was) this.cue("hover");
+      if (this.focus.visible && i === this.focus.index) b.hoverT = 1;
     }
 
     this.draw(offset);
@@ -417,11 +438,24 @@ export class PauseScene extends Scene {
 
     for (const b of this.buttons) b.draw(theme, this.t);
 
+    if (this.focus.consumeMoved()) announceFocus(this.buttons, this.focus.index);
+    const focused = this.focus.visible ? this.buttons[this.focus.index] : undefined;
+    this.ring.draw(focused ? { ...focused.rect } : null, focused?.data === "menu");
+
+    this.toast.visible = this.auto;
+    if (this.auto) {
+      this.toast.set(AUTO_PAUSE_TOAST);
+      this.toast.setColor(theme.accent);
+      this.toast.place(cx, py + 152, "center");
+    }
+
     // Sits under the last button; anchoring to the panel bottom has to leave
     // the three lines room.
     const hy = py + PANEL_H - 76;
+    const lines = pauseHints(this.game.input?.lastInput ?? "mouse");
     for (let i = 0; i < this.hints.length; i++) {
       const l = this.hints[i]!;
+      l.set(lines[i]!);
       l.setColor(shade(theme.textDim, 0.95 - 0.12 * i));
       l.place(cx, hy + i * 19, "center");
     }

@@ -70,8 +70,31 @@ export function easeOutBack(t: number): number {
   return 1 + c3 * f * f * f + c1 * f * f;
 }
 
-/** A 0..1 sine oscillation, for glow and scale throbbing. */
+/**
+ * Reduced-motion switch for every decorative oscillation built on {@link pulse}.
+ * The shell flips it from the MOTION setting; simulation maths never reads it.
+ */
+let motionReduced = false;
+
+export function setMotionReduced(value: boolean): void {
+  motionReduced = Boolean(value);
+}
+
+export function isMotionReduced(): boolean {
+  return motionReduced;
+}
+
+/** Where a still glow rests when motion is reduced: the middle of the swing. */
+const PULSE_STILL = 0.6;
+
+/**
+ * A 0..1 sine oscillation, for glow and scale throbbing.
+ *
+ * Under reduced motion it holds a constant, so every glow keeps its static
+ * look but stops breathing.
+ */
 export function pulse(t: number, speed = 1): number {
+  if (motionReduced) return PULSE_STILL;
   return 0.5 + 0.5 * Math.sin(t * speed);
 }
 

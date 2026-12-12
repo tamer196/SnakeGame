@@ -322,6 +322,12 @@ export interface ButtonOptions {
   enabled?: boolean;
   /** The scene's action payload: a string, a tuple, an index - anything. */
   data?: unknown;
+  /**
+   * A larger rectangle that answers pointer events in place of the drawn one.
+   * Small touch targets (the HUD strip) use it to reach the 44 CSS px minimum
+   * without enlarging the visuals. Must not overlap a neighbour's hit area.
+   */
+  hitRect?: RectLike | null;
 }
 
 /**
@@ -344,6 +350,8 @@ export function hits(r: RectLike, px: number, py: number): boolean {
  */
 export class ButtonState {
   readonly rect: RectLike;
+  /** Optional enlarged hit area; the drawn `rect` is used when null. */
+  hitRect: RectLike | null = null;
   enabled: boolean;
 
   hovered = false;
@@ -376,13 +384,13 @@ export class ButtonState {
    */
   handlePointer(ev: UiPointerEvent): boolean {
     if (ev.type === "move") {
-      this.hovered = this.enabled && hits(this.rect, ev.x, ev.y);
+      this.hovered = this.enabled && hits(this.hitRect ?? this.rect, ev.x, ev.y);
       return false;
     }
     if (ev.button !== 0) return false; // right button is boost, never a click
 
     if (ev.type === "down") {
-      if (this.enabled && hits(this.rect, ev.x, ev.y)) {
+      if (this.enabled && hits(this.hitRect ?? this.rect, ev.x, ev.y)) {
         this.armed = true;
         // A touch tap has no preceding move, so this is what makes it animate.
         this.hovered = true;
@@ -392,7 +400,7 @@ export class ButtonState {
 
     const wasArmed = this.armed;
     this.armed = false;
-    if (wasArmed && this.enabled && hits(this.rect, ev.x, ev.y) && this.cool <= 0) {
+    if (wasArmed && this.enabled && hits(this.hitRect ?? this.rect, ev.x, ev.y) && this.cool <= 0) {
       this.cool = C.UI_CLICK_COOLDOWN;
       this.flash = 1;
       return true;
@@ -408,7 +416,7 @@ export class ButtonState {
     const d = Math.max(0, Math.min(DT_CLAMP, Number.isFinite(dt) ? dt : 0));
     const was = this.hovered;
 
-    const inside = hits(this.rect, pointer.x, pointer.y);
+    const inside = hits(this.hitRect ?? this.rect, pointer.x, pointer.y);
     this.hovered = inside && this.enabled;
     // Web-only: with no cursor the last touch point lingers, so a tapped button
     // would stay lit forever. Python always has a mouse and needs no such rule.
@@ -461,6 +469,7 @@ export class Button {
       ? { x: rect[0], y: rect[1], w: rect[2], h: rect[3] }
       : { x: rect.x, y: rect.y, w: rect.w, h: rect.h };
     this.state = new ButtonState(this.rect, opts.enabled ?? true);
+    this.state.hitRect = opts.hitRect ?? null;
     this.labelText = String(label);
     this.style = BUTTON_STYLES.includes(opts.style as ButtonStyle)
       ? (opts.style as ButtonStyle)

@@ -64,7 +64,10 @@ import { makeBackground, type Background } from "../gfx/bg";
 import { BloomFilter } from "../gfx/post/BloomFilter";
 import { SnakeRenderer } from "../gfx/SnakeRenderer";
 import { canvasTexture, context2d, createCanvas } from "../gfx/textures";
+import { setMotionReduced } from "../core/mathx";
 import { Button } from "../ui/Button";
+import { announceFocus } from "../ui/announce";
+import { FocusRing, MenuFocus } from "../ui/focus";
 import { grouped } from "../ui/format";
 import { Panel } from "../ui/panel";
 import { Label } from "../ui/text";
@@ -111,6 +114,7 @@ const FX_TOGGLES: ReadonlyArray<readonly [string, string, string]> = [
   ["scanlines", "SCANLINES", "Faint CRT lines laid over the whole frame."],
   ["grain", "GRAIN", "Fine animated film noise, sold at low light."],
   ["shake", "SHAKE", "The camera kicks when you crash or clear a level."],
+  ["motion", "MOTION", "Glow pulsing, title wobble and the scrolling grid."],
 ];
 
 /** The web's display row: two honest states (settled - see the header). */
@@ -412,9 +416,10 @@ export class SettingsScene extends Scene {
     FX_TOGGLES.forEach(([key, name], i) => {
       const toggle = new Button(
         fonts,
-        { x: 58 + i * 194, y: 534, w: 182, h: 42 },
+        // Five switches share the row the first four used to fill.
+        { x: 58 + i * 155, y: 534, w: 148, h: 42 },
         `${name}  ON`,
-        { style: "primary", data: `fx:${key}`, font: fonts.get(18, true) },
+        { style: "primary", data: `fx:${key}`, font: fonts.get(15, true) },
       );
       this.fxButtons.push(toggle);
     });
@@ -462,6 +467,7 @@ export class SettingsScene extends Scene {
     for (const l of this.summaryValues) this.root.addChild(l);
     // Buttons paint last, over everything - including the colour bars.
     for (const b of this.allButtons()) this.root.addChild(b.root);
+    this.root.addChild(this.ring.root);
   }
 
   private allButtons(): Button[] {
@@ -484,6 +490,9 @@ export class SettingsScene extends Scene {
     return this.allButtons().filter((b) => b.root.visible);
   }
 
+  private readonly focus = new MenuFocus();
+  private readonly ring = new FocusRing();
+
   // ------------------------------------------------------------------
   // lifecycle
   // ------------------------------------------------------------------
@@ -493,6 +502,7 @@ export class SettingsScene extends Scene {
     this.intro = 0;
     this.confirming = false;
     this.leaving = false;
+    this.focus.reset(0);
     this.flash = 0;
     this.resetFlash = 0;
     this.fxHint = "";
@@ -670,6 +680,8 @@ export class SettingsScene extends Scene {
         return fx.grainEnabled;
       case "shake":
         return fx.shakeEnabled;
+      case "motion":
+        return this.game.motionEnabled;
       default:
         return false;
     }
@@ -895,7 +907,10 @@ export class SettingsScene extends Scene {
     else if (flag === "scanlines") fx.setPostFlags({ scanlines: value });
     else if (flag === "grain") fx.setPostFlags({ grain: value });
     else if (flag === "shake") fx.shakeEnabled = value;
-    else return;
+    else if (flag === "motion") {
+      this.game.motionEnabled = value;
+      setMotionReduced(!value);
+    } else return;
     // The Python probes for a setter the schema never grew; this schema did.
     this.save.setEffect(flag, value);
     this.flushSave();
@@ -948,12 +963,25 @@ export class SettingsScene extends Scene {
     let fired: string | null = null;
     const active = this.activeButtons();
     for (const ev of this.game.uiEvents) {
+      if (ev.type === "move") this.focus.pointerMoved();
       for (const b of active) {
         if (b.handlePointer(ev) && fired === null) fired = String(b.data);
       }
     }
+    this.focus.clamp(active.length);
+    const shift = this.game.keysDown.has("Shift");
     for (const ev of this.game.keyEvents) {
       if (ev.type !== "down" || ev.repeat) continue;
+      // Left/Right keep stepping the display mode; Tab and Up/Down move focus.
+      // Focus starts on the first control (the display arrows), which Enter must
+      // not trigger blind: the first Enter or Space only reveals the ring.
+      const wasVisible = this.focus.visible;
+      if (this.focus.handle(ev, active.length, shift, false) === "activate") {
+        const target = active[this.focus.index];
+        if (target && wasVisible) fired ??= String(target.data);
+        else if (target) announceFocus(active, this.focus.index);
+        continue;
+      }
       const k = ev.key.toLowerCase();
       if (k === "escape" || k === "backspace") {
         fired ??= this.confirming ? "reset_cancel" : "back";
@@ -981,6 +1009,19 @@ export class SettingsScene extends Scene {
       }
     }
     this.fxHint = hint;
+    if (this.focus.consumeMoved()) announceFocus(active, this.focus.index);
+    const focused = this.focus.visible ? active[this.focus.index] : undefined;
+    if (focused) focused.hoverT = 1;
+    this.ring.draw(
+      focused ? { ...focused.rect } : null,
+      focused !== undefined && (focused.data === "reset" || focused.data === "reset_confirm"),
+    );
+    if (focused && focused.data !== undefined) {
+      const key = String(focused.data);
+      if (key.startsWith("fx:")) {
+        this.fxHint = FX_TOGGLES.find(([k]) => k === key.slice(3))?.[2] ?? this.fxHint;
+      }
+    }
 
     this.updatePreview(d);
     this.refresh();

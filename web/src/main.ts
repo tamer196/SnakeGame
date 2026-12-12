@@ -6,6 +6,7 @@
  */
 
 import { Audio, installUnlockGesture } from "./audio";
+import { setMotionReduced } from "./core/mathx";
 import { Game } from "./app/Game";
 import { SaveData } from "./core/save";
 import * as story from "./core/story";
@@ -24,32 +25,42 @@ import { SettingsScene } from "./scenes/SettingsScene";
 import { StoryScene } from "./scenes/StoryScene";
 import { UiKitScene } from "./scenes/UiKitScene";
 
+/** The boot UI that index.html installs before the bundle loads. */
+interface BootUi {
+  progress(fraction: number): void;
+  ready(): void;
+  fail(): void;
+}
+
+function bootUi(): Partial<BootUi> {
+  return (window as unknown as { __boot?: BootUi }).__boot ?? {};
+}
+
 function dismissBootSplash(): void {
   const boot = document.getElementById("boot");
   if (!boot) return;
+  bootUi().progress?.(1);
+  bootUi().ready?.();
   boot.classList.add("gone");
   window.setTimeout(() => boot.remove(), 600);
 }
 
+/** A boot failure shows the "couldn't load" state with a TRY AGAIN button. */
 function showFatal(err: unknown): void {
-  const boot = document.getElementById("boot");
-  const message = err instanceof Error ? err.message : String(err);
   console.error("[neon-serpent] fatal:", err);
-  if (boot) {
-    boot.innerHTML =
-      `<h1 style="color:#ff546c">UNABLE TO START</h1>` +
-      `<p style="max-width:40ch;text-align:center;line-height:1.6">${message}</p>`;
-    boot.classList.remove("gone");
-  }
+  bootUi().fail?.();
 }
 
 async function main(): Promise<void> {
+  bootUi().progress?.(0.1);
   const game = new Game();
   await game.init();
+  bootUi().progress?.(0.7);
 
   attachInput(game, game.app.canvas);
 
   const save = SaveData.load();
+  bootUi().progress?.(0.8);
   game.difficulty = save.difficulty;
   game.mode = save.mode;
 
@@ -72,12 +83,24 @@ async function main(): Promise<void> {
   // phone to protect a device nobody had measured, so it is gone - and a player
   // on something slower still has the switch and the quality presets
   // (measured 2026-08-26).
+  //
+  // MOTION, SHAKE and GRAIN are the exception: while the OS asks for reduced
+  // motion and the player has not chosen yet, they start OFF. A choice the
+  // player has made always wins.
+  const osReduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
   game.post.fx.setPostFlags({
     bloom: save.effectEnabled("bloom"),
     scanlines: save.effectEnabled("scanlines"),
-    grain: save.effectEnabled("grain"),
+    grain: save.effectEnabled("grain", osReduced),
   });
-  game.post.fx.shakeEnabled = save.effectEnabled("shake");
+  game.post.fx.shakeEnabled = save.effectEnabled("shake", osReduced);
+  game.motionEnabled = save.effectEnabled("motion", osReduced);
+  setMotionReduced(!game.motionEnabled);
+
+  // The canvas is a picture to assistive technology; the menus are announced
+  // through the live region in index.html.
+  game.app.canvas.setAttribute("role", "img");
+  game.app.canvas.setAttribute("aria-label", "Neon Serpent game");
 
   // Scenes register themselves here; Game never imports a scene module, which
   // keeps the dependency arrow pointing one way and avoids import cycles.
@@ -97,7 +120,7 @@ async function main(): Promise<void> {
   game.registerScene("preview", (g) => new PreviewScene(g));
   game.registerScene("uikit", (g) => new UiKitScene(g));
 
-  game.start("boot");
+  game.start("menu");
   dismissBootSplash();
 
   // Expose for debugging on a real device, where there is no console to hand.

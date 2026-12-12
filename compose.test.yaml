@@ -1,0 +1,40 @@
+# Web build checks, run in Docker so "works on my machine" is not a thing:
+#
+#   docker compose -f compose.test.yaml run --rm web-test
+#
+# Installs from the lockfile, type-checks, then runs the unit tests. The exit
+# code is the result. node_modules lives in a named volume so the bind mount
+# never fills the checkout with Linux binaries.
+services:
+  web-test:
+    image: node:22-bookworm-slim
+    working_dir: /src
+    volumes:
+      - ./web:/src
+      - web-node-modules:/src/node_modules
+    environment:
+      CI: "true"
+    command: >
+      sh -c "npm ci --no-audit --no-fund
+      && npm run typecheck
+      && npm test"
+
+  # Playwright flows against the production build (needs the SwiftShader WebGL
+  # that ships in the image). Tag matches @playwright/test in web/package.json.
+  web-e2e:
+    image: mcr.microsoft.com/playwright:v1.56.1-noble
+    working_dir: /src
+    ipc: host
+    volumes:
+      - ./web:/src
+      - web-e2e-node-modules:/src/node_modules
+    environment:
+      CI: "true"
+    command: >
+      sh -c "npm ci --no-audit --no-fund
+      && npm run build
+      && npx playwright test"
+
+volumes:
+  web-node-modules:
+  web-e2e-node-modules:

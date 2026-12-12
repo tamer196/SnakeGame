@@ -26,6 +26,7 @@
 import * as C from "../core/config";
 import { clamp, TAU } from "../core/mathx";
 import type { Game } from "../app/Game";
+import type { InputKind } from "../ui/hints";
 
 export type ControlScheme = "mouse" | "drag" | "offset";
 
@@ -70,6 +71,11 @@ export class InputManager {
   boost = false;
   /** Set when the player has ever used touch, so hover states can be dropped. */
   usedTouch = false;
+  /**
+   * The device class of the most recent input, for hint copy and for the menu
+   * focus ring: keyboard shows it, a pointer move hides it.
+   */
+  lastInput: InputKind = "mouse";
   /** Steering side for the phone scheme; flipped in settings for left-handers. */
   steerSide: "left" | "right" | "any" = "any";
 
@@ -150,6 +156,7 @@ export class InputManager {
 
   private onDown(e: PointerEvent): void {
     e.preventDefault();
+    this.lastInput = e.pointerType === "mouse" ? "mouse" : "touch";
 
     if (e.pointerType === "mouse") {
       this.mouseButtons.add(e.button);
@@ -197,15 +204,22 @@ export class InputManager {
    */
   private onKey(e: KeyboardEvent, isDown: boolean): void {
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (isDown) this.lastInput = "keyboard";
     if (isDown) this.game.keysDown.add(key);
     else this.game.keysDown.delete(key);
-    this.game.keyEvents.push({ type: isDown ? "down" : "up", key, repeat: e.repeat });
+    this.game.keyEvents.push({
+      type: isDown ? "down" : "up",
+      key,
+      repeat: e.repeat,
+      shift: e.shiftKey,
+    });
 
     // Space and the arrows scroll the page; the game binds both.
     if (BOUND_KEYS.has(key) && !e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault();
   }
 
   private onMove(e: PointerEvent): void {
+    this.lastInput = e.pointerType === "mouse" ? "mouse" : "touch";
     if (e.pointerType === "mouse") {
       const p = this.toDesign(e);
       this.setPointer(p.x, p.y, false);

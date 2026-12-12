@@ -40,13 +40,16 @@ import {
   type FrameClocks,
 } from "../gfx/entities";
 import { SnakeRenderer } from "../gfx/SnakeRenderer";
+import { AutoPause } from "../app/autoPause";
 import { Button } from "../ui/Button";
 import { Hud } from "../ui/hud/Hud";
+import { announce, soundMessage } from "../ui/announce";
+import { COACH_PRIMARY, COACH_SECONDARY, coachAlpha, COACH_STEER_SECONDS } from "../ui/hints";
+import { Label } from "../ui/text";
+import { PAUSE_HIT, PAUSE_RECT, SOUND_HIT, SOUND_RECT } from "../ui/hud/hitAreas";
 import { ReadyOverlay } from "../ui/hud/ReadyOverlay";
 import { SCENES } from "../app/Scene";
 
-/** `gameplay.py:133`. The pause button's rect, inside the HUD strip. */
-const PAUSE_RECT = { x: 886, y: 32, w: 70, h: 38 };
 import { GameplayWorld, type Popup } from "../game/GameplayWorld";
 import type {
   BurstOptions,
@@ -90,6 +93,16 @@ export class GameplayScene extends Scene implements GameplayPresenter {
   /** Above the arena and outside its clip; it owns a clip of its own. */
   private readonly hud: Hud;
   private readonly pauseButton: Button;
+  private readonly soundButton: Button;
+  /** First-touch-round coach: "DRAG ANYWHERE TO STEER", near the arena's bottom edge. */
+  private readonly coachPrimary: Label;
+  private readonly coachSecondary: Label;
+  private coachSteered = 0;
+  private coachShown = false;
+  /** The speaker glyph over the mute button, crossed out while muted. */
+  private readonly soundIcon = new Graphics();
+  private readonly save: SaveData;
+  private readonly autoPause: AutoPause | null;
   private readonly pauseLayer = new Container();
   private readonly pauseClip = new Graphics();
   private readonly ready: ReadyOverlay;
@@ -99,6 +112,16 @@ export class GameplayScene extends Scene implements GameplayPresenter {
   constructor(game: Game, save: SaveData, sound: Audio | null = null) {
     super(game);
     this.sound = sound;
+    this.save = save;
+    // Headless test harnesses have no document; there is nothing to watch.
+    this.autoPause =
+      typeof document !== "undefined" && typeof window !== "undefined"
+        ? new AutoPause(
+            document,
+            window,
+            () => this.game.scene === this && !this.world.finished,
+          )
+        : null;
     this.theme = themeForLevel(0);
     this.world = new GameplayWorld({ save, presenter: this });
 
@@ -128,11 +151,36 @@ export class GameplayScene extends Scene implements GameplayPresenter {
     this.pauseButton = new Button(game.fonts, PAUSE_RECT, "PAUSE", {
       style: "ghost",
       font: game.fonts.tiny,
+      hitRect: PAUSE_HIT,
+    });
+    this.soundButton = new Button(game.fonts, SOUND_RECT, "", {
+      style: "ghost",
+      font: game.fonts.tiny,
+      hitRect: SOUND_HIT,
     });
     this.pauseClip.rect(0, 0, C.WINDOW_W, C.HUD_H).fill({ color: 0xffffff });
-    this.pauseLayer.addChild(this.pauseClip, this.pauseButton.root);
+    this.pauseLayer.addChild(
+      this.pauseClip,
+      this.pauseButton.root,
+      this.soundButton.root,
+      this.soundIcon,
+    );
     this.pauseButton.root.mask = this.pauseClip;
+    this.soundButton.root.mask = this.pauseClip;
     this.root.addChild(this.pauseLayer);
+
+    this.coachPrimary = new Label(game.fonts, game.fonts.body);
+    this.coachSecondary = new Label(game.fonts, game.fonts.tiny);
+    this.coachPrimary.set(COACH_PRIMARY);
+    this.coachSecondary.set(COACH_SECONDARY);
+    // Bottom edge of the arena, left of the centre column: it never covers the
+    // middle of the play field.
+    const coachY = C.ARENA_Y + C.ARENA_H - 64;
+    this.coachPrimary.place(C.WINDOW_W * 0.5, coachY, "center");
+    this.coachSecondary.place(C.WINDOW_W * 0.5, coachY + 30, "center");
+    this.coachPrimary.visible = false;
+    this.coachSecondary.visible = false;
+    this.root.addChild(this.coachPrimary, this.coachSecondary);
 
     // Above everything, unclipped: the card overlaps the arena border by design.
     this.ready = new ReadyOverlay(game.fonts);
@@ -173,10 +221,20 @@ export class GameplayScene extends Scene implements GameplayPresenter {
     // from the previous level's score.
     this.hud.reset();
     this.entered = true;
+    this.game.resumeCountdown = false;
+    this.coachSteered = 0;
+    this.coachShown = false;
+    this.autoPause?.arm();
+    this.syncSound();
   }
 
   override onExit(): void {
     this.entered = false;
+    // Seen once this session: the next round does not repeat it.
+    if (this.coachShown) this.game.coachDone = true;
+    this.coachPrimary.visible = false;
+    this.coachSecondary.visible = false;
+    this.autoPause?.disarm();
     this.world.exit();
     if (this.game.particles.root.parent === this.arenaLayer) {
       this.arenaLayer.removeChild(this.game.particles.root);
@@ -233,21 +291,40 @@ export class GameplayScene extends Scene implements GameplayPresenter {
     // Events before the update, matching the Python's pump-then-update order:
     // a move must be able to write `hovered` before `justEntered` is computed,
     // and a tap can press and release inside one frame.
+    // Back from an automatic pause: replay the ready countdown so the snake
+    // does not restart under the player's thumb.
+    if (this.game.resumeCountdown) {
+      this.game.resumeCountdown = false;
+      this.world.beginResumeCountdown();
+    }
+
     let pauseClicked = false;
+    let soundClicked = false;
     for (const ev of this.game.uiEvents) {
       if (this.pauseButton.handlePointer(ev)) pauseClicked = true;
+      if (this.soundButton.handlePointer(ev)) soundClicked = true;
     }
     for (const ev of this.game.keyEvents) {
-      if (ev.type === "down" && !ev.repeat && (ev.key === "Escape" || ev.key === "p")) {
-        pauseClicked = true;
-      }
+      if (ev.type !== "down" || ev.repeat) continue;
+      if (ev.key === "Escape" || ev.key === "p") pauseClicked = true;
+      else if (ev.key === "m") soundClicked = true;
     }
-    // Real dt: the button is chrome, and slow motion must not slow it down.
+    if (soundClicked) this.toggleSound();
+    this.syncSound();
+    // Real dt: the buttons are chrome, and slow motion must not slow them down.
     this.pauseButton.update(dt, pointer);
     this.pauseButton.draw(this.theme, this.game.time);
+    this.soundButton.update(dt, pointer);
+    this.soundButton.draw(this.theme, this.game.time);
+    // The tab was hidden or the window lost focus during the round.
+    if (this.autoPause?.consume()) {
+      this.pause("auto");
+      return;
+    }
     if (pauseClicked) this.pause();
 
     this.world.update(dt, pointer);
+    this.updateCoach(dt);
 
     // The run is over: hand the result to the scene that owns the aftermath
     // (gameplay.py:1161). The world already wrote the save and played the win
@@ -323,9 +400,72 @@ export class GameplayScene extends Scene implements GameplayPresenter {
    * Guarded on registration so the button is live from the moment PauseScene
    * lands, and inert rather than throwing until then.
    */
-  private pause(): void {
+  private pause(reason?: "auto"): void {
     if (!this.game.registeredScenes().includes(SCENES.PAUSE)) return;
-    this.game.pushScene(SCENES.PAUSE);
+    this.game.pushScene(SCENES.PAUSE, reason ? { reason } : undefined);
+  }
+
+  /** The first touch round of a session: teach the drag, fade once they steer. */
+  private updateCoach(dt: number): void {
+    const input = this.game.input;
+    const on = !this.game.coachDone && input?.lastInput === "touch" && !this.world.finished;
+    if (on) {
+      this.coachShown = true;
+      if (input?.steerActive) this.coachSteered += dt;
+      if (this.coachSteered >= COACH_STEER_SECONDS) this.game.coachDone = true;
+    }
+    const alpha = on ? coachAlpha(this.coachSteered) : 0;
+    this.coachPrimary.visible = alpha > 0;
+    this.coachSecondary.visible = alpha > 0;
+    this.coachPrimary.alpha = alpha;
+    this.coachSecondary.alpha = alpha;
+  }
+
+  // -------------------------------------------------------------------
+  // sound
+  // -------------------------------------------------------------------
+
+  private drawnMuted: boolean | null = null;
+
+  /** Keep the button style and speaker glyph in step with the engine (Settings may flip it). */
+  private syncSound(): void {
+    const muted = Boolean(this.sound?.muted);
+    this.soundButton.style = muted ? "danger" : "ghost";
+    if (muted === this.drawnMuted) return;
+    this.drawnMuted = muted;
+
+    const { x, y, w, h } = SOUND_RECT;
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    const color = muted ? 0xffc2cb : 0xf0f6ff;
+    const g = this.soundIcon;
+    g.clear();
+    // Speaker body: a small box and a cone.
+    g.poly([cx - 11, cy - 4, cx - 6, cy - 4, cx + 1, cy - 10, cx + 1, cy + 10, cx - 6, cy + 4, cx - 11, cy + 4])
+      .fill({ color });
+    if (muted) {
+      g.moveTo(cx + 6, cy - 5).lineTo(cx + 15, cy + 5).stroke({ color, width: 2.5, cap: "round" });
+      g.moveTo(cx + 15, cy - 5).lineTo(cx + 6, cy + 5).stroke({ color, width: 2.5, cap: "round" });
+    } else {
+      // Two sound waves. moveTo first: an arc otherwise joins to the last point
+      // drawn, which here would be the corner of the strip.
+      for (const r of [8, 13]) {
+        g.moveTo(cx + 2 + r * Math.cos(-0.9), cy + r * Math.sin(-0.9));
+        g.arc(cx + 2, cy, r, -0.9, 0.9).stroke({ color, width: 2.5, cap: "round" });
+      }
+    }
+  }
+
+  private toggleSound(): void {
+    if (!this.sound) return;
+    const muted = this.sound.toggleMute();
+    this.save.setMuted(muted);
+    this.save.save();
+    // The HUD button has no visible text, and M has no button at all: say it.
+    // One call here covers both ways of toggling during play.
+    announce(soundMessage(muted));
+    // Audible confirmation only when there is something to hear.
+    if (!muted) this.sound.play("click");
   }
 
   // -------------------------------------------------------------------

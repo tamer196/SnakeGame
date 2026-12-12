@@ -32,7 +32,7 @@ import {
   SOUND_HIT,
   SOUND_RECT,
 } from "../src/ui/hud/hitAreas";
-import { focusMessage } from "../src/ui/announce";
+import { announce, focusMessage, resetAnnounce, soundMessage } from "../src/ui/announce";
 import type { UiKeyEvent } from "../src/app/Game";
 
 // ---------------------------------------------------------------------------
@@ -303,6 +303,54 @@ describe("MenuFocus: keyboard navigation", () => {
   it("words the announcement like the spec: name, role, position", () => {
     expect(focusMessage("PLAY", 0, 4)).toBe("Play, button, 1 of 4");
     expect(focusMessage("SOUND:  OFF", 2, 6)).toBe("Sound: off, button, 3 of 6");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// sound toggle feedback for screen readers
+// ---------------------------------------------------------------------------
+
+describe("announce: the mute toggle during play", () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "document");
+
+  afterEach(() => {
+    resetAnnounce();
+    if (original === undefined) Reflect.deleteProperty(globalThis, "document");
+    else Object.defineProperty(globalThis, "document", original);
+  });
+
+  /** A document with just the live region the game writes to. */
+  function installLiveRegion(): { textContent: string } {
+    const region = { textContent: "" };
+    Object.defineProperty(globalThis, "document", {
+      value: { getElementById: (id: string) => (id === "a11y-live" ? region : null) },
+      configurable: true,
+    });
+    return region;
+  }
+
+  it("uses the spec text for both states", () => {
+    expect(soundMessage(true)).toBe("SOUND: OFF");
+    expect(soundMessage(false)).toBe("SOUND: ON");
+  });
+
+  it("updates the live region on every toggle, off then on then off", () => {
+    const region = installLiveRegion();
+    announce(soundMessage(true));
+    expect(region.textContent).toBe("SOUND: OFF");
+    announce(soundMessage(false));
+    expect(region.textContent).toBe("SOUND: ON");
+    announce(soundMessage(true));
+    expect(region.textContent).toBe("SOUND: OFF");
+  });
+
+  it("is a harmless no-op without a live region (headless runs)", () => {
+    expect(() => announce(soundMessage(true))).not.toThrow();
+    Object.defineProperty(globalThis, "document", {
+      value: { getElementById: () => null },
+      configurable: true,
+    });
+    expect(() => announce(soundMessage(false))).not.toThrow();
   });
 });
 

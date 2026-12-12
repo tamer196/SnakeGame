@@ -184,6 +184,8 @@ test("M mutes during play, and the choice survives a reload", async ({ page }) =
 
   await page.keyboard.press("m");
   await expect.poll(() => page.evaluate(() => (window as AnyWin).sound.muted)).toBe(true);
+  // The HUD button has no visible text, so the toggle is announced.
+  await expect(page.locator("#a11y-live")).toHaveText("SOUND: OFF");
 
   await page.reload();
   await page.waitForFunction(() => (window as AnyWin).game?.running === true, undefined, {
@@ -194,6 +196,7 @@ test("M mutes during play, and the choice survives a reload", async ({ page }) =
   await startRound(page);
   await page.keyboard.press("m");
   await expect.poll(() => page.evaluate(() => (window as AnyWin).sound.muted)).toBe(false);
+  await expect(page.locator("#a11y-live")).toHaveText("SOUND: ON");
 });
 
 test("the title menu works from the keyboard, and the ring hides when the mouse moves", async ({ page }) => {

@@ -25,6 +25,11 @@ export function resetAnnounce(): void {
   last = "";
 }
 
+/** What a screen reader hears after a mute toggle (UX spec section 7). */
+export function soundMessage(muted: boolean): string {
+  return muted ? "SOUND: OFF" : "SOUND: ON";
+}
+
 /** "Play, button, 1 of 4" */
 export function focusMessage(label: string, index: number, count: number): string {
   const clean = label.replace(/\s+/g, " ").trim().toLowerCase();

@@ -43,6 +43,7 @@ import { SnakeRenderer } from "../gfx/SnakeRenderer";
 import { AutoPause } from "../app/autoPause";
 import { Button } from "../ui/Button";
 import { Hud } from "../ui/hud/Hud";
+import { announce, soundMessage } from "../ui/announce";
 import { COACH_PRIMARY, COACH_SECONDARY, coachAlpha, COACH_STEER_SECONDS } from "../ui/hints";
 import { Label } from "../ui/text";
 import { PAUSE_HIT, PAUSE_RECT, SOUND_HIT, SOUND_RECT } from "../ui/hud/hitAreas";
@@ -463,6 +464,9 @@ export class GameplayScene extends Scene implements GameplayPresenter {
     const muted = this.sound.toggleMute();
     this.save.setMuted(muted);
     this.save.save();
+    // The HUD button has no visible text, and M has no button at all: say it.
+    // One call here covers both ways of toggling during play.
+    announce(soundMessage(muted));
     // Audible confirmation only when there is something to hear.
     if (!muted) this.sound.play("click");
   }

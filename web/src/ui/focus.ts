@@ -34,11 +34,21 @@ export class MenuFocus {
   /** Whether the ring is drawn: true after a key press, false after a pointer move. */
   visible = false;
 
+  /** The primary action's index: where focus starts and returns to. */
+  private home = 0;
+
   /** Reset on scene entry; `start` is the primary action's index. */
   reset(start = 0): void {
+    this.home = start;
     this.index = start;
     this.visible = false;
     this.moved = false;
+  }
+
+  /** Show the ring where it is, without moving it (and announce that spot). */
+  show(): void {
+    this.visible = true;
+    this.moved = true;
   }
 
   /** True once after each keyboard move of the focus. */
@@ -48,9 +58,14 @@ export class MenuFocus {
     return was;
   }
 
-  /** The pointer moved: hide the ring so only the hover look shows. */
+  /**
+   * The pointer moved: hide the ring so only the hover look shows, and send
+   * focus home, so a later Enter can only ever mean the primary action and
+   * never an item the player can no longer see marked.
+   */
   pointerMoved(): void {
     this.visible = false;
+    this.index = this.home;
   }
 
   /** Keep the index valid when the button list shrinks or grows. */
@@ -97,8 +112,13 @@ export class MenuFocus {
 
   private move(delta: number, count: number): void {
     this.clamp(count);
+    // The first key press only reveals the ring, on the item focus is already
+    // on (the primary action), so PLAY and RESUME are shown before they are left.
+    if (!this.visible) {
+      this.show();
+      return;
+    }
     this.index = (this.index + delta + count) % count;
-    this.visible = true;
     this.moved = true;
   }
 }

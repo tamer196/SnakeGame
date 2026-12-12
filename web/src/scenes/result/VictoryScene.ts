@@ -140,6 +140,10 @@ export class VictoryScene extends ResultScene {
   // entry
   // ------------------------------------------------------------------
 
+  protected override announcement(): string {
+    return this.final ? "Campaign complete." : "Level clear.";
+  }
+
   protected override resetSceneState(): void {
     // Reset here, never in onReady: a stale starsShown of 3 silently eats
     // every chime and shockwave while the stars still draw (scenes.md §8.2).

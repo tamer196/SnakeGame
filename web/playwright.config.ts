@@ -8,7 +8,11 @@ import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "./e2e",
   testMatch: "**/*.e2e.ts",
-  timeout: 60_000,
+  // Software WebGL renders a frame in a second or more when the machine is
+  // busy, so waits are generous and every flow waits on game frames or state,
+  // never on a fixed sleep.
+  timeout: 120_000,
+  expect: { timeout: 30_000 },
   retries: 1,
   workers: 1,
   reporter: [["list"]],

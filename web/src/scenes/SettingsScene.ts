@@ -66,7 +66,7 @@ import { SnakeRenderer } from "../gfx/SnakeRenderer";
 import { canvasTexture, context2d, createCanvas } from "../gfx/textures";
 import { setMotionReduced } from "../core/mathx";
 import { Button } from "../ui/Button";
-import { announceFocus } from "../ui/announce";
+import { announce, announceFocus } from "../ui/announce";
 import { FocusRing, MenuFocus } from "../ui/focus";
 import { grouped } from "../ui/format";
 import { Panel } from "../ui/panel";
@@ -503,6 +503,7 @@ export class SettingsScene extends Scene {
     this.confirming = false;
     this.leaving = false;
     this.focus.reset(0);
+    announce("Settings.");
     this.flash = 0;
     this.resetFlash = 0;
     this.fxHint = "";

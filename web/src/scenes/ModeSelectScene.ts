@@ -48,7 +48,9 @@ import type { SaveData } from "../core/save";
 import { CHAPTERS, CHAPTER_SIZE, PROLOGUE, getBeat, getChapter } from "../core/story";
 import type { Audio } from "../audio";
 import { makeBackground, type Background } from "../gfx/bg";
+import { announce, announceItem } from "../ui/announce";
 import { Button } from "../ui/Button";
+import { FocusRing, MenuFocus } from "../ui/focus";
 import { setUiGlow, uiGlowSprite } from "../ui/glow";
 import { Label } from "../ui/text";
 import { wrapText } from "../ui/wrap";
@@ -150,6 +152,8 @@ export class ModeSelectScene extends Scene {
 
   private readonly cards: Card[] = [];
   private readonly tiles: Card[] = [];
+  private readonly focus = new MenuFocus();
+  private readonly ring = new FocusRing();
   private readonly back: Button;
   private readonly restart: Button;
 
@@ -263,6 +267,7 @@ export class ModeSelectScene extends Scene {
     for (const l of this.cardLabels) this.root.addChild(l);
     for (const l of this.tileLabels) this.root.addChild(l);
     this.root.addChild(this.restart.root, this.back.root);
+    this.root.addChild(this.ring.root);
   }
 
   // -------------------------------------------------------------------
@@ -291,6 +296,31 @@ export class ModeSelectScene extends Scene {
 
     this.ensureBackground();
     this.root.addChildAt(this.game.particles.root, 1);
+    this.focus.reset(0);
+    announce("Choose a mode.");
+  }
+
+  /**
+   * Everything the keyboard can land on, in Tab order: the two mode cards, the
+   * four difficulty tiles, RESTART STORY when it is offered, and BACK.
+   */
+  private focusables(): Array<{ name: string; action: string; rect: Button["rect"] }> {
+    const items: Array<{ name: string; action: string; rect: Button["rect"] }> = [
+      { name: "Story mode", action: "story", rect: this.cards[0]!.button.rect },
+      { name: "Free play", action: "free", rect: this.cards[1]!.button.rect },
+    ];
+    for (const t of this.tiles) {
+      items.push({
+        name: `${D.getDifficulty(t.key).name} difficulty`,
+        action: `diff:${t.key}`,
+        rect: t.button.rect,
+      });
+    }
+    if (this.showRestart()) {
+      items.push({ name: "Restart story", action: "restart", rect: this.restart.rect });
+    }
+    items.push({ name: "Back", action: "back", rect: this.back.rect });
+    return items;
   }
 
   override onExit(): void {
@@ -501,6 +531,7 @@ export class ModeSelectScene extends Scene {
     let fired: string | null = null;
     if (!this.launching) {
       for (const ev of this.game.uiEvents) {
+        if (ev.type === "move") this.focus.pointerMoved();
         for (const c of this.cards) if (c.button.handlePointer(ev)) fired ??= c.key;
         for (const c of this.tiles) {
           if (c.button.handlePointer(ev)) fired ??= `diff:${c.key}`;
@@ -508,11 +539,21 @@ export class ModeSelectScene extends Scene {
         if (this.showRestart() && this.restart.handlePointer(ev)) fired ??= "restart";
         if (this.back.handlePointer(ev)) fired ??= "back";
       }
+      const items = this.focusables();
+      this.focus.clamp(items.length);
+      const shift = this.game.keysDown.has("Shift");
       for (const ev of this.game.keyEvents) {
         if (ev.type !== "down" || ev.repeat) continue;
         const k = ev.key;
+        // Tab and Up/Down walk the focus; Left/Right keep stepping the
+        // difficulty. Enter acts on the focused item once the ring is showing,
+        // and means STORY (the primary action) before that.
+        const wasVisible = this.focus.visible;
+        if (this.focus.handle(ev, items.length, shift, false) === "activate") {
+          fired ??= wasVisible ? (items[this.focus.index]?.action ?? "story") : "story";
+          continue;
+        }
         if (k === "Escape" || k === "Backspace") fired ??= "back";
-        else if (k === "Enter" || k === " ") fired ??= "story";
         else if (k === "f" || k === "l") fired ??= "free";
         else if (k === "ArrowLeft" || k === "a") {
           fired ??= `diff:${D.prevDifficulty(this.difficulty)}`;
@@ -546,6 +587,7 @@ export class ModeSelectScene extends Scene {
     );
 
     this.draw();
+    this.drawFocus();
 
     if (fired !== null) {
       if (fired.startsWith("diff:")) this.pickDifficulty(fired.slice(5));
@@ -563,6 +605,15 @@ export class ModeSelectScene extends Scene {
   }
 
   /** Advance one card's entrance, hover weight and button state. */
+  /** The ring and the spoken name for the focused item. */
+  private drawFocus(): void {
+    const items = this.focusables();
+    this.focus.clamp(items.length);
+    const at = items[this.focus.index];
+    if (this.focus.consumeMoved() && at) announceItem(at.name, this.focus.index, items.length);
+    this.ring.draw(this.focus.visible && at ? { ...at.rect } : null, false);
+  }
+
   private updateCard(card: Card, dt: number, held: boolean, kHover: number, kPress: number): void {
     card.appear = clamp((this.elapsed - card.delay) / Math.max(0.001, INTRO_TIME), 0, 1);
     const rise = (1 - easeOutCubic(card.appear)) * INTRO_RISE;

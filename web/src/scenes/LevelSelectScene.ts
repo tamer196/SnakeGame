@@ -47,7 +47,9 @@ import { getChapter } from "../core/story";
 import type { Audio } from "../audio";
 import { makeBackground, type Background } from "../gfx/bg";
 import { Bar } from "../ui/bar";
+import { announce, announceItem } from "../ui/announce";
 import { Button } from "../ui/Button";
+import { FocusRing, MenuFocus } from "../ui/focus";
 import { arcPath, setUiGlow, uiGlowSprite } from "../ui/glow";
 import { Panel } from "../ui/panel";
 import { Label } from "../ui/text";
@@ -152,6 +154,12 @@ export class LevelSelectScene extends Scene {
 
   private readonly cards: Card[] = [];
   private readonly diffTiles: Array<{ diff: D.Difficulty; button: Button }> = [];
+  /**
+   * Keyboard zones, in Tab order: the level grid (arrows move its own card
+   * focus), the four difficulty tabs, then BACK. Index 0 is the grid.
+   */
+  private readonly zone = new MenuFocus();
+  private readonly ring = new FocusRing();
   private readonly back: Button;
 
   private focus = 0;
@@ -295,6 +303,7 @@ export class LevelSelectScene extends Scene {
       this.root.addChild(s);
     }
     this.root.addChild(this.art, this.starBar, this.back.root, this.detail);
+    this.root.addChild(this.ring.root);
     for (const l of [
       ...this.headerLabels,
       ...this.diffLabels,
@@ -340,6 +349,45 @@ export class LevelSelectScene extends Scene {
     const want = Math.trunc(typeof wantRaw === "number" ? wantRaw : this.game.levelIndex);
     this.focus = this.record(want).unlocked ? want : this.highestUnlocked();
     this.ensureBackground();
+    this.zone.reset(0);
+    announce("Select a level.");
+  }
+
+  /** What a screen reader hears for the focused level card. */
+  private levelMessage(): string {
+    const level = getLevel(this.focus);
+    const rec = this.record(this.focus);
+    const state = !rec.unlocked
+      ? "Locked"
+      : rec.cleared
+        ? `Best ${rec.best}, ${rec.stars} of 3 stars`
+        : "Not played yet";
+    return `Level ${level.number}, ${level.name}. ${state}.`;
+  }
+
+  /** The keyboard ring and its announcement, after the frame is drawn. */
+  private drawFocus(): void {
+    const tiles = this.diffTiles.length;
+    const z = this.zone.index;
+    let rect: Button["rect"] | null = null;
+    let name = "";
+    if (z === 0) {
+      rect = this.cards.find((c) => c.index === this.focus)?.button.rect ?? null;
+      name = this.levelMessage();
+    } else if (z <= tiles) {
+      const tile = this.diffTiles[z - 1]!;
+      rect = tile.button.rect;
+      const selected = tile.diff.key === this.diffKey ? ", selected" : "";
+      name = `${tile.diff.name} difficulty${selected}`;
+    } else {
+      rect = this.back.rect;
+      name = "Back";
+    }
+    if (this.zone.consumeMoved()) {
+      if (z === 0) announce(name);
+      else announceItem(name, z, tiles + 2);
+    }
+    this.ring.draw(this.zone.visible && rect ? { ...rect } : null, false);
   }
 
   override onExit(): void {
@@ -502,6 +550,7 @@ export class LevelSelectScene extends Scene {
     // Input is dead during the launch wipe.
     if (this.launching <= 0) {
       for (const ev of this.game.uiEvents) {
+        if (ev.type === "move") this.zone.pointerMoved();
         for (const tile of this.diffTiles) {
           if (tile.button.handlePointer(ev)) this.setDifficulty(tile.diff.key);
         }
@@ -510,20 +559,40 @@ export class LevelSelectScene extends Scene {
         }
         if (this.back.handlePointer(ev)) this.goBack();
       }
+      const zoneCount = this.diffTiles.length + 2;
+      const shift = this.game.keysDown.has("Shift");
       for (const ev of this.game.keyEvents) {
         if (ev.type !== "down" || ev.repeat) continue;
         const k = ev.key;
-        if (k === "Escape" || k === "Backspace") this.goBack();
+        const wasVisible = this.zone.visible;
+        if (k === "Tab") {
+          // Tab and Shift+Tab walk the zones (grid, difficulty tabs, BACK).
+          this.zone.handle(ev, zoneCount, shift);
+        } else if (k === "Escape" || k === "Backspace") this.goBack();
         else if (k === "Enter" || k === " ") {
-          const card = this.cards.find((c) => c.index === this.focus);
-          if (card) this.choose(card);
+          // Enter acts on the focused zone once the ring shows, and plays the
+          // focused card before that.
+          const z = wasVisible ? this.zone.index : 0;
+          if (z === 0) {
+            const card = this.cards.find((c) => c.index === this.focus);
+            if (card) this.choose(card);
+          } else if (z <= this.diffTiles.length) {
+            this.setDifficulty(this.diffTiles[z - 1]!.diff.key);
+          } else this.goBack();
         } else if (k === "q" || k === "[") this.setDifficulty(D.prevDifficulty(this.diffKey));
-        else if (k === "e" || k === "]" || k === "Tab") {
-          this.setDifficulty(D.nextDifficulty(this.diffKey));
-        } else if (k === "ArrowLeft" || k === "a") this.moveFocus(-1);
-        else if (k === "ArrowRight" || k === "d") this.moveFocus(1);
-        else if (k === "ArrowUp" || k === "w") this.moveFocus(-COLS);
-        else if (k === "ArrowDown" || k === "s") this.moveFocus(COLS);
+        else if (k === "e" || k === "]") this.setDifficulty(D.nextDifficulty(this.diffKey));
+        else if (
+          k === "ArrowLeft" || k === "a" || k === "ArrowRight" || k === "d" ||
+          k === "ArrowUp" || k === "w" || k === "ArrowDown" || k === "s"
+        ) {
+          // Arrows always move the card focus, so hand the ring back to the grid.
+          if (k === "ArrowLeft" || k === "a") this.moveFocus(-1);
+          else if (k === "ArrowRight" || k === "d") this.moveFocus(1);
+          else if (k === "ArrowUp" || k === "w") this.moveFocus(-COLS);
+          else this.moveFocus(COLS);
+          this.zone.index = 0;
+          this.zone.show();
+        }
       }
     }
 
@@ -567,6 +636,7 @@ export class LevelSelectScene extends Scene {
 
     this.bg?.update(d, { x: C.WINDOW_W * 0.5, y: C.WINDOW_H * 0.5 });
     this.draw();
+    this.drawFocus();
 
     if (this.launching > 0) {
       this.launching -= d;

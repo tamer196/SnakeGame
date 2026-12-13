@@ -1,0 +1,186 @@
+# shared: ci-frontend v1.0.0 (tamer196/tamer196.github.io/shared)
+# Copy to .github/workflows/ci.yml. Edit the env block and the first job's name only.
+# Hardening (ADR-013): no pull_request_target/workflow_run with PR code; no ${{ github.event.* }} in run:;
+# actions pinned to verified SHAs; persist-credentials: false; npm ci --ignore-scripts.
+#
+# Workflow-hardening rules (ADR-013, SEC-16), valid for every workflow in every repo:
+#  * Never use pull_request_target or workflow_run together with a checkout of PR code.
+#  * Never interpolate ${{ github.event.* }} or ${{ github.head_ref }} into run:. Pass such values through env:.
+#  * Pin every new action to a full commit SHA that you have verified is on the upstream tag
+#    (gh api repos/<owner>/<action>/git/ref/tags/<tag>), with a "# vX.Y.Z" comment.
+#  * Every actions/checkout sets persist-credentials: false.
+#  * Every install uses npm ci --ignore-scripts.
+#  * Every Trivy fs call passes --secret-config trivy-secret.yaml.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, master] # only the repo's default branch exists; the other entry is inert
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  APP_DIR: web                            # folder with package.json
+  BUILD_DIR: dist                         # Pages artifact, relative to APP_DIR (Angular: dist/<project>/browser)
+  BASE_PATH: /SnakeGame/                  # "/" for the portfolio, "/<repo>/" for project sites
+  NG_CLI_ANALYTICS: "false"
+  ASTRO_TELEMETRY_DISABLED: "1"
+  # Pinned by tag and digest (same pin as ReportingTool): a re-pushed tag cannot swap the scanner.
+  TRIVY_IMAGE: aquasec/trivy:0.75.0@sha256:af6acf9a6b85dfe389a1941505c0ce9efef52a4719635e1a962f022a3d855daa
+
+jobs:
+  frontend:
+    name: Front end
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ${{ env.APP_DIR }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # the job token never lands in .git/config (SEC-04)
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ${{ env.APP_DIR }}/.nvmrc
+          cache: npm
+          cache-dependency-path: ${{ env.APP_DIR }}/package-lock.json
+
+      - name: Install dependencies (install scripts off, SEC-07)
+        run: npm ci --ignore-scripts
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm run test:ci
+
+      - name: Build the Pages artifact
+        run: npm run build:pages
+
+      - name: CSP and service-worker guard (shared origin, PORT-52)
+        run: |
+          fail=0
+          if [ -z "$(find "$BUILD_DIR" -name '*.html' -print -quit 2>/dev/null)" ]; then
+            echo "::error::no HTML pages in '$BUILD_DIR' (wrong BUILD_DIR?)"; exit 1
+          fi
+          while IFS= read -r f; do
+            csp="$(tr '[:cntrl:]' ' ' < "$f" | grep -oiE '<meta[^>]*http-equiv=["'"'"']?content-security-policy["'"'"']?[^>]*>' || true)"
+            [ -n "$csp" ] || { echo "::error file=$f::no CSP meta tag"; fail=1; continue; }
+            ws="$(echo "$csp" | grep -oiE 'worker-src[^;">]*' || true)"
+            [ -n "$ws" ] || { echo "::error file=$f::CSP has no worker-src"; fail=1; continue; }
+            while IFS= read -r directive; do
+              read -ra tokens <<< "$directive"
+              for t in "${tokens[@]:1}"; do
+                case "$t" in
+                  "'none'"|blob:) ;;
+                  *) echo "::error file=$f::worker-src allows $t (only 'none' and blob: are allowed, ADR-014)"; fail=1 ;;
+                esac
+              done
+            done <<< "$ws"
+            ! grep -qi "unsafe-eval" "$f" || { echo "::error file=$f::'unsafe-eval' in CSP"; fail=1; }
+          done < <(find "$BUILD_DIR" -name '*.html')
+          if grep -rIl 'serviceWorker.register' "$BUILD_DIR"; then echo "::error::service worker registration (System Design §15 rule 2)"; fail=1; fi
+          exit $fail
+
+      - name: Audit runtime dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: E2E smoke against a GitHub Pages emulation
+        run: npm run e2e
+
+      - name: Lighthouse (only where a config exists)
+        if: ${{ hashFiles('**/lighthouserc.mobile.json') != '' }}
+        run: npm run lighthouse
+
+      - name: Upload test reports
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports
+          path: |
+            ${{ env.APP_DIR }}/playwright-report/
+            ${{ env.APP_DIR }}/.lighthouseci/
+          retention-days: 7
+
+      - name: Upload Pages artifact
+        if: ${{ github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch }}
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ env.APP_DIR }}/${{ env.BUILD_DIR }}
+
+  python-smoke:
+    name: Python smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SDL_VIDEODRIVER: dummy
+      SDL_AUDIODRIVER: dummy
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Headless smoke test of the original pygame game
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --no-input -r requirements.txt
+          "$RUNNER_TEMP/venv/bin/python" tools/smoke_modules.py
+
+  security:
+    name: Security scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Custom secret rules present (SEC-03)
+        run: test -f trivy-secret.yaml || { echo "::error::trivy-secret.yaml missing at the repo root (copy it from shared/)"; exit 1; }
+
+      - name: Scan repository (vulnerable dependencies, secrets incl. custom .NET rules, misconfigurations)
+        run: >
+          docker run --rm -v "$PWD:/repo" -w /repo "$TRIVY_IMAGE"
+          fs --scanners vuln,secret,misconfig --secret-config trivy-secret.yaml
+          --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress .
+
+      - name: Build the Docker image (keeps "run with Docker" working)
+        run: docker build --tag site:ci --build-arg BASE_PATH="$BASE_PATH" web
+
+      - name: Scan the image
+        run: >
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE"
+          image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress site:ci
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: ${{ github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch }}
+    needs: [frontend, python-smoke, security]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

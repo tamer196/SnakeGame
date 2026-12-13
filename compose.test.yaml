@@ -2,7 +2,7 @@
 #
 #   docker compose -f compose.test.yaml run --rm web-test
 #
-# Installs from the lockfile, type-checks, then runs the unit tests. The exit
+# Installs from the lockfile (install scripts off), type-checks, then runs the unit tests. The exit
 # code is the result. node_modules lives in a named volume so the bind mount
 # never fills the checkout with Linux binaries.
 services:
@@ -15,11 +15,11 @@ services:
     environment:
       CI: "true"
     command: >
-      sh -c "npm ci --no-audit --no-fund
-      && npm run typecheck
-      && npm test"
+      sh -c "npm ci --ignore-scripts --no-audit --no-fund
+      && npm run lint
+      && npm run test:ci"
 
-  # Playwright flows against the production build (needs the SwiftShader WebGL
+  # Playwright flows against the Pages build served from /SnakeGame/ (needs the SwiftShader WebGL
   # that ships in the image). Tag matches @playwright/test in web/package.json.
   web-e2e:
     image: mcr.microsoft.com/playwright:v1.56.1-noble
@@ -31,9 +31,9 @@ services:
     environment:
       CI: "true"
     command: >
-      sh -c "npm ci --no-audit --no-fund
-      && npm run build
-      && npx playwright test"
+      sh -c "npm ci --ignore-scripts --no-audit --no-fund
+      && npm run build:pages
+      && npm run e2e"
 
 volumes:
   web-node-modules:

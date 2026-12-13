@@ -1,0 +1,16 @@
+# shared: nginx.conf.template v1.0.0 (tamer196/tamer196.github.io/shared)
+# Rendered by the image's envsubst step (only ${BASE_PATH} is replaced). Behaves like GitHub Pages.
+server {
+  listen 8080;
+  server_name _;
+  root /usr/share/nginx/html;
+  index index.html;
+  absolute_redirect off;
+  server_tokens off;
+
+  location / {
+    try_files $uri $uri/ =404;
+  }
+
+  error_page 404 ${BASE_PATH}404.html;
+}

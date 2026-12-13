@@ -1,0 +1,20 @@
+# shared: compose.prod.yaml v1.0.0 (tamer196/tamer196.github.io/shared)
+# Production-like: the Pages build behind nginx, exactly as GitHub Pages serves it.
+#   docker compose -f compose.prod.yaml up --build   then open http://localhost:3010/SnakeGame/
+#   docker compose -f compose.prod.yaml down
+services:
+  web:
+    build:
+      context: ./web
+      args:
+        BUILD_DIR: dist
+        BASE_PATH: /SnakeGame/
+    image: snakegame-web:local
+    ports:
+      - "${WEB_PORT:-3010}:8080"
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 64m
+          cpus: "0.50"

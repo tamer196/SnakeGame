@@ -72,6 +72,7 @@ import { grouped } from "../ui/format";
 import { Panel } from "../ui/panel";
 import { Label } from "../ui/text";
 import { wrapText } from "../ui/wrap";
+import { settingsPreviewHint } from "../ui/hints";
 
 // --------------------------------------------------------------------------
 // Layout (settings.py:73-95). Authored once against the 1280x720 canvas.
@@ -106,7 +107,6 @@ const FX_DESC =
   "Post-processing on the finished frame.  Turn these off if the frame rate dips.";
 const RESET_DESC = "Erases every unlock, star and best score.  Your settings are kept.";
 const RESET_WARN = "Every star, unlock and best score, on every difficulty.";
-const PREVIEW_HINT = "Hover a switch to see what it does - the strip above shows it live.";
 
 /** (action key, button name, hover description), in draw order. */
 const FX_TOGGLES: ReadonlyArray<readonly [string, string, string]> = [
@@ -1127,7 +1127,7 @@ export class SettingsScene extends Scene {
     const lines = wrapText(
       this.game.fonts,
       this.game.fonts.tiny,
-      this.fxHint || PREVIEW_HINT,
+      this.fxHint || settingsPreviewHint(this.game.input?.lastInput ?? "mouse"),
       PREVIEW_PANEL.w - 40,
       { maxLines: 3 },
     );

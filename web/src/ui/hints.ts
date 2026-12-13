@@ -45,3 +45,73 @@ export function coachAlpha(steered: number): number {
 
 /** Toast above RESUME after an automatic pause. */
 export const AUTO_PAUSE_TOAST = "PAUSED  ·  TAB WAS HIDDEN";
+
+// ---------------------------------------------------------------------------
+// The rest of the screens a touch player can reach (PORT-59). Every function is
+// keyed on the last input, so a phone never reads "click", "mouse" or "Esc".
+// ---------------------------------------------------------------------------
+
+/** Level Select: the call to action under the detail panel. */
+export function levelCta(kind: InputKind): string {
+  switch (kind) {
+    case "touch":
+      return "TAP THE CARD TO PLAY";
+    case "keyboard":
+      return "ENTER PLAYS THE CARD";
+    default:
+      return "CLICK THE CARD TO PLAY";
+  }
+}
+
+/**
+ * Level Select's briefing line. Only level 1 names an input device, and its
+ * `hint` names a mouse; a touch device (or a keyboard-only desktop that has no
+ * mouse to steer with) reads the touch rewrite when the level has one.
+ */
+export function levelBriefing(
+  level: { readonly hint: string; readonly hintTouch: string | null },
+  scheme: string,
+): string {
+  return scheme === "mouse" ? level.hint : (level.hintTouch ?? level.hint);
+}
+
+/** Mode Select footer: what a card tap or key press does. */
+export function modeFooter(kind: InputKind): string {
+  switch (kind) {
+    case "touch":
+      return "TAP A CARD TO PLAY  ·  TAP A DIFFICULTY TO CHANGE IT";
+    case "keyboard":
+      return "ENTER STORY  ·  F FREE PLAY  ·  ARROWS CHANGE DIFFICULTY  ·  ESC BACK";
+    default:
+      return "CLICK A CARD TO PLAY  -  CLICK A DIFFICULTY TO CHANGE IT  -  ESC GOES BACK";
+  }
+}
+
+/** Story card: how to reveal the next line. */
+export function storyReveal(kind: InputKind): string {
+  switch (kind) {
+    case "touch":
+      return "TAP TO REVEAL";
+    case "keyboard":
+      return "ENTER TO REVEAL  ·  ESC SKIPS";
+    default:
+      return "CLICK TO REVEAL";
+  }
+}
+
+/** Settings' preview caption when no switch is hovered or focused. */
+export function settingsPreviewHint(kind: InputKind): string {
+  switch (kind) {
+    case "touch":
+      return "Flip a switch and the strip above shows it live.";
+    case "keyboard":
+      return "Move to a switch to see what it does - the strip above shows it live.";
+    default:
+      return "Hover a switch to see what it does - the strip above shows it live.";
+  }
+}
+
+/** The tagline under the title. The brand line names the mouse; a phone reads touch. */
+export function subtitleFor(kind: InputKind, base: string): string {
+  return kind === "touch" ? base.replace(/mouse-driven/i, "touch-driven") : base;
+}

@@ -9,7 +9,7 @@
     "run:android": "cap run android"
   },
   "dependencies": {
-    "@capacitor/android": "^6.2.0",
+    "@capacitor/android": "^6.2.2",
     "@capacitor/core": "^6.2.0"
   },
   "devDependencies": {

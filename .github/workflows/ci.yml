@@ -33,12 +33,13 @@ env:
   NG_CLI_ANALYTICS: "false"
   ASTRO_TELEMETRY_DISABLED: "1"
   # Pinned by tag and digest (same pin as ReportingTool): a re-pushed tag cannot swap the scanner.
+  PYTHON_IMAGE: python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
   TRIVY_IMAGE: aquasec/trivy:0.75.0@sha256:af6acf9a6b85dfe389a1941505c0ce9efef52a4719635e1a962f022a3d855daa
 
 jobs:
   frontend:
     name: Front end
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # not ubuntu-latest (26.04): Playwright 1.56.1 does not support it; move both together
     timeout-minutes: 20
     defaults:
       run:
@@ -124,20 +125,17 @@ jobs:
     name: Python smoke
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      SDL_VIDEODRIVER: dummy
-      SDL_AUDIODRIVER: dummy
-      PIP_DISABLE_PIP_VERSION_CHECK: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # In a pinned container: pygame ships no wheel for the runner's newest Python.
       - name: Headless smoke test of the original pygame game
-        run: |
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --no-input -r requirements.txt
-          "$RUNNER_TEMP/venv/bin/python" tools/smoke_modules.py
+        run: >
+          docker run --rm -e SDL_VIDEODRIVER=dummy -e SDL_AUDIODRIVER=dummy -e PIP_DISABLE_PIP_VERSION_CHECK=1
+          -v "$PWD:/repo" -w /repo "$PYTHON_IMAGE"
+          sh -c 'python -m venv /tmp/venv && /tmp/venv/bin/pip install --no-input -r requirements.txt && /tmp/venv/bin/python tools/smoke_modules.py'
 
   security:
     name: Security scan

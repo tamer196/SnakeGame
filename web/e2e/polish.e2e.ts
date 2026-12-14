@@ -12,10 +12,13 @@ import { expect, test, type Page } from "@playwright/test";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type AnyWin = Window & { game?: any; sound?: any };
 
+/** A cold start under software WebGL can take over a minute on a busy machine. */
+const BOOT_TIMEOUT = 100_000;
+
 async function boot(page: Page): Promise<void> {
   await page.goto("/");
   await page.waitForFunction(() => (window as AnyWin).game?.running === true, undefined, {
-    timeout: 45_000,
+    timeout: BOOT_TIMEOUT,
   });
 }
 
@@ -60,7 +63,7 @@ test("a bundle that fails to load shows TRY AGAIN, focused, and retrying recover
   await page.unroute(/\/assets\/.*\.js$/);
   await retry.click();
   await page.waitForFunction(() => (window as AnyWin).game?.running === true, undefined, {
-    timeout: 45_000,
+    timeout: BOOT_TIMEOUT,
   });
 });
 
@@ -75,7 +78,7 @@ test("the loading screen shows progress while the bundle is slow", async ({ page
   await expect(boot).toContainText("LOADING");
   await expect(page.locator("#boot-status")).toHaveText("Loading");
   await page.waitForFunction(() => (window as AnyWin).game?.running === true, undefined, {
-    timeout: 45_000,
+    timeout: BOOT_TIMEOUT,
   });
 });
 
@@ -183,19 +186,21 @@ test("M mutes during play, and the choice survives a reload", async ({ page }) =
   expect(await page.evaluate(() => (window as AnyWin).sound.muted)).toBe(false);
 
   await page.keyboard.press("m");
-  await expect.poll(() => page.evaluate(() => (window as AnyWin).sound.muted)).toBe(true);
+  await frames(page, 3);
+  expect(await page.evaluate(() => (window as AnyWin).sound.muted)).toBe(true);
   // The HUD button has no visible text, so the toggle is announced.
   await expect(page.locator("#a11y-live")).toHaveText("SOUND: OFF");
 
   await page.reload();
   await page.waitForFunction(() => (window as AnyWin).game?.running === true, undefined, {
-    timeout: 45_000,
+    timeout: BOOT_TIMEOUT,
   });
   expect(await page.evaluate(() => (window as AnyWin).sound.muted)).toBe(true);
 
   await startRound(page);
   await page.keyboard.press("m");
-  await expect.poll(() => page.evaluate(() => (window as AnyWin).sound.muted)).toBe(false);
+  await frames(page, 3);
+  expect(await page.evaluate(() => (window as AnyWin).sound.muted)).toBe(false);
   await expect(page.locator("#a11y-live")).toHaveText("SOUND: ON");
 });
 
@@ -209,7 +214,12 @@ test("the title menu works from the keyboard, and the ring hides when the mouse 
     });
 
   expect(await focus()).toEqual({ index: 0, visible: false });
+  // The first key press only reveals the ring, on PLAY.
   await page.keyboard.press("ArrowDown");
+  await frames(page, 2);
+  expect(await focus()).toEqual({ index: 0, visible: true });
+  await expect(page.locator("#a11y-live")).toHaveText(/^(Play|Continue), button, 1 of \d$/);
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await frames(page, 2);
   expect(await focus()).toEqual({ index: 2, visible: true });
@@ -219,17 +229,120 @@ test("the title menu works from the keyboard, and the ring hides when the mouse 
   await frames(page, 2);
   expect((await focus()).index).toBe(1);
 
+  // A pointer move hides the ring and sends focus home, so Enter cannot fire
+  // an item that is no longer marked.
   await page.mouse.move(40, 40);
   await page.mouse.move(60, 60);
   await frames(page, 2);
-  expect((await focus()).visible).toBe(false);
+  expect(await focus()).toEqual({ index: 0, visible: false });
   expect(await page.evaluate(() => (window as AnyWin).game.input.lastInput)).toBe("mouse");
 
-  // Enter on the focused item activates it: it leaves the title screen, whose
-  // scene is the only one with a menu focus model.
+  // Enter on the focused item activates it: LEVELS opens Level Select, the one
+  // scene with keyboard zones.
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await page.waitForFunction(() => (window as AnyWin).game.scene.focus === undefined);
+  await page.waitForFunction(() => (window as AnyWin).game.scene.zone !== undefined);
+});
+
+test("Mode Select: Tab and Shift+Tab walk every control, with a ring and spoken names", async ({ page }) => {
+  await boot(page);
+  await page.evaluate(() => (window as AnyWin).game.switchScene("mode"));
+  await page.waitForFunction(() => (window as AnyWin).game.scene.focusables !== undefined);
+  await frames(page, 10);
+  await expect(page.locator("#a11y-live")).toHaveText("Choose a mode.");
+  const focus = () =>
+    page.evaluate(() => {
+      const f = (window as AnyWin).game.scene.focus;
+      return { index: f.index, visible: f.visible };
+    });
+
+  expect(await focus()).toEqual({ index: 0, visible: false });
+  await page.keyboard.press("Tab"); // reveals the ring on STORY MODE
+  await expect(page.locator("#a11y-live")).toHaveText(/^Story mode, button, 1 of \d$/);
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#a11y-live")).toHaveText(/^Free play, button, 2 of \d$/);
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#a11y-live")).toHaveText(/ difficulty, button, 3 of \d$/);
+
+  // Shift+Tab from the first control wraps to BACK.
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.locator("#a11y-live")).toHaveText(/^Back, button, \d of \d$/);
+});
+
+test("Mode Select: Enter on the focused FREE PLAY card opens Level Select", async ({ page }) => {
+  await boot(page);
+  await page.evaluate(() => (window as AnyWin).game.switchScene("mode"));
+  await page.waitForFunction(() => (window as AnyWin).game.scene.focusables !== undefined);
+  await frames(page, 10);
+  await page.keyboard.press("Tab"); // reveal on STORY MODE
+  await page.keyboard.press("Tab"); // FREE PLAY
+  await expect(page.locator("#a11y-live")).toHaveText(/^Free play, button, 2 of \d$/);
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => (window as AnyWin).game.scene.zone !== undefined, undefined, {
+    timeout: 60_000,
+  });
+});
+
+test("Level Select: a ring and spoken names for the cards, the difficulty tabs and BACK", async ({ page }) => {
+  await boot(page);
+  await page.evaluate(() => (window as AnyWin).game.switchScene("levels"));
+  await page.waitForFunction(() => (window as AnyWin).game.scene.zone !== undefined);
+  await frames(page, 10);
+  await expect(page.locator("#a11y-live")).toHaveText("Select a level.");
+  const zone = () =>
+    page.evaluate(() => {
+      const z = (window as AnyWin).game.scene.zone;
+      return { index: z.index, visible: z.visible };
+    });
+
+  expect(await zone()).toEqual({ index: 0, visible: false });
+  await page.keyboard.press("Tab"); // reveals the ring on the level grid
+  await expect(page.locator("#a11y-live")).toHaveText(/^Level 1, .+\. .+\.$/);
+  expect(await zone()).toEqual({ index: 0, visible: true });
+
+  // Arrows keep moving the card focus; level 2 is locked on a fresh profile.
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#a11y-live")).toHaveText(/^Level 2, .+\. Locked\.$/);
+
+  // Tab walks on to the difficulty tabs (and no longer changes the difficulty).
+  const difficulty = await page.evaluate(() => (window as AnyWin).game.difficulty);
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#a11y-live")).toHaveText(/ difficulty.*, button, 2 of 6$/);
+  expect(await page.evaluate(() => (window as AnyWin).game.difficulty)).toBe(difficulty);
+
+  // Shift+Tab twice from the tabs reaches BACK; Enter goes back to the title.
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.locator("#a11y-live")).toHaveText("Back, button, 6 of 6");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => (window as AnyWin).game.scene.zone === undefined);
+});
+
+test("Game Over: arrows and Tab walk the buttons, and Enter acts on the focused one", async ({ page }) => {
+  await boot(page);
+  await page.evaluate(() => {
+    const g = (window as AnyWin).game;
+    g.lastResult = {};
+    g.switchScene("gameover");
+  });
+  await expect(page.locator("#a11y-live")).toHaveText("Game over.");
+  await frames(page, 10);
+
+  await page.keyboard.press("Tab"); // reveals the ring on the first button
+  await expect(page.locator("#a11y-live")).toHaveText(/button, 1 of \d$/);
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#a11y-live")).toHaveText(/button, 2 of \d$/);
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.locator("#a11y-live")).toHaveText(/button, 1 of \d$/);
+
+  // Enter on the first (primary) button retries the level.
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => (window as AnyWin).game.scene.world !== undefined, undefined, {
+    timeout: 60_000,
+  });
 });
 
 test("Settings: the first Enter reveals the focus ring instead of changing the display mode", async ({ page }) => {
@@ -256,6 +369,9 @@ test("pause menu: focus starts on RESUME, Enter resumes, and the focused item is
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => (window as AnyWin).game.stackDepth === 2);
 
+  await expect(page.locator("#a11y-live")).toHaveText("Paused.");
+  await page.keyboard.press("ArrowDown"); // reveals the ring on RESUME
+  await expect(page.locator("#a11y-live")).toHaveText("Resume, button, 1 of 6");
   await page.keyboard.press("ArrowDown");
   await expect(page.locator("#a11y-live")).toHaveText("Restart level, button, 2 of 6");
   await page.keyboard.press("ArrowUp");

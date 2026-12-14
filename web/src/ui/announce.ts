@@ -37,6 +37,11 @@ export function focusMessage(label: string, index: number, count: number): strin
   return `${name}, button, ${index + 1} of ${count}`;
 }
 
+/** Announce one item by name: "Story mode, button, 1 of 7". */
+export function announceItem(name: string, index: number, count: number): void {
+  announce(focusMessage(name, index, count));
+}
+
 /** Announce the focused button of a scene's list. */
 export function announceFocus(buttons: readonly Button[], index: number): void {
   const b = buttons[index];

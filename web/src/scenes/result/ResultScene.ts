@@ -43,6 +43,8 @@ import type { Audio } from "../../audio";
 import { makeBackground, type Background } from "../../gfx/bg";
 import { Button, type ButtonStyle } from "../../ui/Button";
 import { grouped } from "../../ui/format";
+import { announce, announceItem } from "../../ui/announce";
+import { FocusRing, MenuFocus } from "../../ui/focus";
 import { mute } from "../../ui/muteTheme";
 import type { Label } from "../../ui/text";
 import type { Badge } from "./decor";
@@ -83,6 +85,9 @@ export abstract class ResultScene extends Scene {
   /** The shell's particle layer is inserted between veil and body on entry. */
   protected readonly bodyLayer = new Container();
   private readonly buttonLayer = new Container();
+  /** Keyboard focus over the enabled buttons; the ring paints above them. */
+  private readonly focus = new MenuFocus();
+  private readonly ring = new FocusRing();
 
   protected theme: Theme = THEMES[0]!;
   protected buttons: Button[] = [];
@@ -123,7 +128,7 @@ export abstract class ResultScene extends Scene {
     super(game);
     this.save = save;
     this.sound = sound;
-    this.root.addChild(this.bgLayer, this.veil, this.bodyLayer, this.buttonLayer);
+    this.root.addChild(this.bgLayer, this.veil, this.bodyLayer, this.buttonLayer, this.ring.root);
   }
 
   // ------------------------------------------------------------------
@@ -132,6 +137,10 @@ export abstract class ResultScene extends Scene {
 
   /** Reset every field the subclass owns. Runs FIRST in onEnter. */
   protected abstract resetSceneState(): void;
+  /** What a screen reader hears when the screen opens. */
+  protected announcement(): string {
+    return "Results.";
+  }
   /** The level theme; GameOverScene overrides with the muted copy. */
   protected buildTheme(): Theme {
     return getLevel(this.levelIndex).theme;
@@ -280,6 +289,7 @@ export abstract class ResultScene extends Scene {
     // Subclass state resets unconditionally, before anything that can fail -
     // a stale `_stars_shown` would silently eat every chime (scenes.md §7.2).
     this.resetSceneState();
+    this.focus.reset(0);
     // Destroy the previous entry's row now: in Pixi the orphaned buttons would
     // stay parented and keep drawing under the new ones.
     for (const b of this.buttons) {
@@ -322,6 +332,7 @@ export abstract class ResultScene extends Scene {
       // for the first drawn frame, which gets no update (scenes.md §6.5).
       this.refresh();
       for (const b of this.buttons) b.draw(this.theme, this.game.time);
+      announce(this.announcement());
     } catch (err) {
       // A results screen that fails to build still has to be escapable.
       console.warn("[result] onEnter failed", err);
@@ -509,6 +520,7 @@ export abstract class ResultScene extends Scene {
     // can press and release inside one frame.
     let fired: unknown = null;
     for (const ev of this.game.uiEvents) {
+      if (ev.type === "move") this.focus.pointerMoved();
       for (const b of this.buttons) {
         if (b.handlePointer(ev) && fired === null) fired = b.data;
       }
@@ -526,6 +538,7 @@ export abstract class ResultScene extends Scene {
     }
     this.emit(d);
     this.refresh();
+    this.drawFocus();
 
     if (fired !== null) {
       this.sound?.play("click");
@@ -537,8 +550,18 @@ export abstract class ResultScene extends Scene {
    * Enter branch, which fires the first enabled button whatever its data. */
   private keyAction(): unknown {
     const available = this.actions();
+    const enabled = this.buttons.filter((b) => b.enabled);
+    const shift = this.game.keysDown.has("Shift");
     for (const ev of this.game.keyEvents) {
       if (ev.type !== "down" || ev.repeat) continue;
+      // Arrows and Tab walk the buttons; Enter acts on the focused one once the
+      // ring is showing, and on the first (the primary action) before that.
+      const wasVisible = this.focus.visible;
+      if (this.focus.handle(ev, enabled.length, shift) === "activate") {
+        const target = wasVisible ? enabled[this.focus.index] : enabled[0];
+        if (target) return target.data;
+        continue;
+      }
       if (ev.key === "Escape" && available.has("menu")) return "menu";
       if (ev.key === "l" && available.has("levels")) return "levels";
       if (ev.key === "r" && available.has("retry")) return "retry";
@@ -547,6 +570,17 @@ export abstract class ResultScene extends Scene {
       }
     }
     return null;
+  }
+
+  /** The ring around the focused button, and its spoken name. */
+  private drawFocus(): void {
+    const enabled = this.buttons.filter((b) => b.enabled);
+    this.focus.clamp(enabled.length);
+    const at = enabled[this.focus.index];
+    if (this.focus.consumeMoved() && at) {
+      announceItem(at.getLabel(), this.focus.index, enabled.length);
+    }
+    this.ring.draw(this.focus.visible && at ? { ...at.rect } : null, at?.style === "danger");
   }
 
   // ------------------------------------------------------------------

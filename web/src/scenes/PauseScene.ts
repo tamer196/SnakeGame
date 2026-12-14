@@ -38,7 +38,7 @@ import type { SaveData } from "../core/save";
 import type { Audio } from "../audio";
 import { canvasTexture, context2d, createCanvas, cssRgb, whiteTexture } from "../gfx/textures";
 import { Button } from "../ui/Button";
-import { announce, announceFocus } from "../ui/announce";
+import { announce, announceFocus, soundMessage } from "../ui/announce";
 import { FocusRing, MenuFocus } from "../ui/focus";
 import { AUTO_PAUSE_TOAST, pauseHints } from "../ui/hints";
 import { Panel } from "../ui/panel";
@@ -332,6 +332,7 @@ export class PauseScene extends Scene {
     this.sound?.setMuted(muted);
     this.save.setMuted(muted);
     this.save.save();
+    announce(soundMessage(muted));
     // Audible confirmation only when there is something to hear.
     if (!muted) this.cue("click");
     this.syncSoundLabel();

@@ -129,6 +129,10 @@ export class GameOverScene extends ResultScene {
   // entry
   // ------------------------------------------------------------------
 
+  protected override announcement(): string {
+    return "Game over.";
+  }
+
   protected override resetSceneState(): void {
     this.emberAcc = 0;
     this.bestPing = false;

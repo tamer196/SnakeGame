@@ -408,12 +408,21 @@ describe("MenuFocus: keyboard navigation", () => {
     expect(f.visible).toBe(false);
   });
 
-  it("moves with arrows and Tab, wraps at both ends, and shows the ring", () => {
+  it("the first key press only reveals the ring on the primary item", () => {
     const f = new MenuFocus();
     f.reset(0);
     f.handle(key("ArrowDown"), 4);
-    expect(f.index).toBe(1);
     expect(f.visible).toBe(true);
+    expect(f.index).toBe(0); // PLAY / RESUME are shown before focus leaves them
+    expect(f.consumeMoved()).toBe(true); // ...and announced
+  });
+
+  it("then moves with arrows and Tab, wrapping at both ends", () => {
+    const f = new MenuFocus();
+    f.reset(0);
+    f.handle(key("ArrowDown"), 4); // reveal
+    f.handle(key("ArrowDown"), 4);
+    expect(f.index).toBe(1);
     f.handle(key("Tab"), 4);
     expect(f.index).toBe(2);
     f.handle(key("Tab"), 4, true); // Shift+Tab
@@ -428,6 +437,7 @@ describe("MenuFocus: keyboard navigation", () => {
   it("reads Shift from the key event, so a Shift+Tab inside one frame still goes back", () => {
     const f = new MenuFocus();
     f.reset(2);
+    f.show();
     f.handle({ type: "down", key: "Tab", repeat: false, shift: true }, 4);
     expect(f.index).toBe(1);
   });
@@ -452,11 +462,14 @@ describe("MenuFocus: keyboard navigation", () => {
   it("hides the ring when the pointer moves, so there are never two highlights", () => {
     const f = new MenuFocus();
     f.reset(0);
+    f.handle(key("ArrowDown"), 3); // reveal
     f.handle(key("ArrowDown"), 3);
     expect(f.visible).toBe(true);
+    expect(f.index).toBe(1);
     f.pointerMoved();
     expect(f.visible).toBe(false);
-    expect(f.index).toBe(1); // the position is kept for the next key press
+    // Focus goes home, so a later blind Enter can only mean the primary action.
+    expect(f.index).toBe(0);
   });
 
   it("can leave Left and Right to the scene (Settings steps the display mode)", () => {

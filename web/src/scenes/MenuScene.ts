@@ -46,7 +46,7 @@ import { SnakeRenderer } from "../gfx/SnakeRenderer";
 import { makeRng } from "../core/mathx";
 import { Bar } from "../ui/bar";
 import { Button, type ButtonStyle } from "../ui/Button";
-import { announceFocus } from "../ui/announce";
+import { announce, announceFocus } from "../ui/announce";
 import { FocusRing, MenuFocus } from "../ui/focus";
 import { grouped } from "../ui/format";
 import { FOOTER_HINT, subtitleFor } from "../ui/hints";
@@ -266,6 +266,7 @@ export class MenuScene extends Scene {
     this.theme = THEMES[0]!;
     this.titleKey = "";
     this.focus.reset(0);
+    announce("Neon Serpent. Main menu.");
     this.ringTimer = RING_PERIOD;
     this.rng = makeRng(0xc0ffee);
 

@@ -5,6 +5,8 @@
  * Kept deliberately thin: everything interesting lives in app/ and scenes/.
  */
 
+// Pixi's eval-free shader path: lets the Pages build run under a CSP without 'unsafe-eval'.
+import "pixi.js/unsafe-eval";
 import { Audio, installUnlockGesture } from "./audio";
 import { setMotionReduced } from "./core/mathx";
 import { Game } from "./app/Game";

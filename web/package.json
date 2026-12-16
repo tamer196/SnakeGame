@@ -7,13 +7,17 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:pages": "tsc --noEmit && vite build --mode pages",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit",
     "test": "vitest run",
+    "test:ci": "vitest run",
     "test:watch": "vitest",
     "verify": "node tools/verify.mjs dist",
     "verify:device": "node tools/device-verify.mjs",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "pixi.js": "^8.6.0"

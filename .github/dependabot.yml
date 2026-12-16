@@ -1,0 +1,28 @@
+# shared: dependabot v1.0.0 (tamer196/tamer196.github.io/shared)
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }   # same 7-day cooldown as npm; security updates are not delayed
+    groups: { actions: { patterns: ["*"] } }
+  - package-ecosystem: npm
+    directory: /            # APP_DIR (SnakeGame: /web)
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }   # never propose a version younger than 7 days (SEC-07); security updates are not delayed
+    open-pull-requests-limit: 3
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+  - package-ecosystem: docker-compose   # images in compose files; wave 2: the pinned sha-* API tags (SEC-12, SEC-15)
+    directory: /
+    schedule: { interval: monthly }
+  # .NET repos only:
+  # - package-ecosystem: nuget
+  #   directory: /
+  #   schedule: { interval: monthly }
+  #   cooldown: { default-days: 7 }
+  #   groups: { minor-and-patch: { update-types: [minor, patch] } }

@@ -6,7 +6,9 @@
  * screenshot harness uses on a real device.
  */
 
-import { expect, test, type Page } from "@playwright/test";
+// `test` from ./guards fails any test on console errors, third-party requests and CSP violations.
+import { test as bare, type Page } from "@playwright/test";
+import { expect, test } from "./guards";
 
 // The game's internals are private in TypeScript but plain objects at runtime.
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -16,15 +18,15 @@ type AnyWin = Window & { game?: any; sound?: any };
 const BOOT_TIMEOUT = 100_000;
 
 async function boot(page: Page): Promise<void> {
-  await page.goto("/");
+  await page.goto("./"); // relative to baseURL, i.e. the /SnakeGame/ sub-path
   await page.waitForFunction(() => (window as AnyWin).game?.running === true, undefined, {
     timeout: BOOT_TIMEOUT,
   });
 }
 
 /** Start a level directly: the menu path is covered by the keyboard test. */
-async function startRound(page: Page): Promise<void> {
-  await page.evaluate(() => (window as AnyWin).game.switchScene("game", { level: 0 }));
+async function startRound(page: Page, level = 0): Promise<void> {
+  await page.evaluate((lv) => (window as AnyWin).game.switchScene("game", { level: lv }), level);
   await page.waitForFunction(() => (window as AnyWin).game.scene?.world !== undefined);
 }
 
@@ -49,9 +51,10 @@ test("boots to the title screen with no console errors and no failed requests", 
   expect(problems).toEqual([]);
 });
 
-test("a bundle that fails to load shows TRY AGAIN, focused, and retrying recovers", async ({ page }) => {
+// Provokes console errors on purpose, so it runs without the guards.
+bare("a bundle that fails to load shows TRY AGAIN, focused, and retrying recovers", async ({ page }) => {
   await page.route(/\/assets\/.*\.js$/, (route) => route.abort());
-  await page.goto("/");
+  await page.goto("./");
 
   const boot = page.locator("#boot");
   await expect(boot).toHaveClass(/is-failed/);
@@ -72,7 +75,7 @@ test("the loading screen shows progress while the bundle is slow", async ({ page
     await new Promise((r) => setTimeout(r, 1_500));
     await route.continue();
   });
-  await page.goto("/", { waitUntil: "commit" });
+  await page.goto("./", { waitUntil: "commit" });
   const boot = page.locator("#boot");
   await expect(boot).toContainText("NEON SERPENT");
   await expect(boot).toContainText("LOADING");
@@ -401,4 +404,16 @@ test("without the OS setting every effect starts ON", async ({ page }) => {
     return { motion: g.motionEnabled, shake: g.post.fx.shakeEnabled, grain: g.post.fx.grainEnabled };
   });
   expect(s).toEqual({ motion: true, shake: true, grain: true });
+});
+
+// PORT-17: every world must start and render from the Pages sub-path (the guards fail the
+// test on a console error, a CSP violation or a request outside the origin).
+test("all 12 worlds start a round and render frames", async ({ page }) => {
+  test.setTimeout(240_000);
+  await boot(page);
+  for (let level = 0; level < 12; level++) {
+    await startRound(page, level);
+    await frames(page, 5);
+    expect(await page.evaluate(() => (window as AnyWin).game.scene.world !== undefined), `world ${level + 1}`).toBe(true);
+  }
 });

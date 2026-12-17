@@ -1,10 +1,19 @@
 # NEON SERPENT
 
-A mouse-driven arcade snake game built with Python and pygame.
+[![CI](https://github.com/tamer196/SnakeGame/actions/workflows/ci.yml/badge.svg)](https://github.com/tamer196/SnakeGame/actions/workflows/ci.yml)
 
-Forget the four arrow keys. Your snake chases the cursor through twelve
-hand-tuned neon worlds — steering is analogue, movement is continuous, and the
-whole screen glows.
+A mouse- and touch-driven arcade snake game: twelve hand-tuned neon worlds,
+analogue steering, continuous movement, and a screen that glows.
+
+### **[▶ Play in your browser](https://tamer196.github.io/SnakeGame/)**
+
+No install, no account. Part of the portfolio at
+[tamer196.github.io](https://tamer196.github.io).
+
+The same game ships four ways from one codebase lineage: a **web build**
+(TypeScript + PixiJS, live above), the original **Python/pygame** version, an
+**Electron desktop** wrapper and a **Capacitor Android** wrapper. See
+[Versions](#versions).
 
 ![The title screen](docs/media/menu.png)
 
@@ -19,7 +28,27 @@ whole screen glows.
 
 ---
 
-## Play
+## Versions
+
+| Version | Where | What it is |
+| --- | --- | --- |
+| **Web** | [`web/`](web/) | TypeScript + PixiJS, deployed to GitHub Pages by CI. The primary build |
+| **Python** | [`snake/`](snake/), `run_game.py` | The original pygame game, still runnable |
+| **Desktop** | [`desktop/`](desktop/README.md) | Electron window around `web/dist` |
+| **Mobile** | [`mobile/`](mobile/README.md) | Capacitor Android app around `web/dist` |
+
+### Run the web build
+
+Needs Docker. Dev server with hot reload on <http://localhost:3010/>:
+
+```bash
+docker compose up
+```
+
+Change the port with `WEB_PORT` (see `.env.example`). Without Docker:
+`cd web && npm ci && npm run dev`.
+
+### Run the Python version
 
 ```bash
 pip install -r requirements.txt
@@ -27,6 +56,22 @@ python run_game.py
 ```
 
 Requires Python 3.9+ and pygame 2.5+.
+
+### Run the desktop version
+
+```bash
+cd web && npm ci && npm run build
+cd ../desktop && npm install && npm start
+```
+
+### Run the mobile version
+
+```bash
+cd web && npm ci && npm run build
+cd ../mobile && npm install && npx cap sync android && npx cap open android
+```
+
+Needs JDK 17 and the Android SDK; details in [`mobile/README.md`](mobile/README.md).
 
 ---
 
@@ -151,10 +196,44 @@ saves to `savegame.json` beside the launcher.
 - **Combo scoring** — chain pickups inside the combo window for escalating bonuses
 - **Stamina-gated boost** — speed costs something
 - **No external assets** — every visual and sound is generated procedurally at runtime
+- **Plays anywhere** — mouse, touch and keyboard, reduced-motion aware
 
 ---
 
-## Project layout
+## Tech stack
+
+- **Web:** TypeScript, [PixiJS](https://pixijs.com/) 8, Vite, Vitest, Playwright
+- **Python:** Python 3.9+, pygame 2.5+
+- **Desktop:** Electron. **Mobile:** Capacitor (Android)
+- **CI/CD:** GitHub Actions (type-check, unit tests, build, Trivy scan), GitHub Pages
+- **Tooling:** Docker Compose for dev, tests and the production-like stack
+
+---
+
+## Architecture: how the web port mirrors the pygame original
+
+The web build is a module-by-module port of the Python game, so the two
+trees line up:
+
+| Python (`snake/`) | Web (`web/src/`) |
+| --- | --- |
+| `config.py`, `palette.py` | `core/config.ts`, `core/palette.ts`, `data/*.json` |
+| `core/` (snake, food, power-ups, obstacles, levels, audio, save) | `core/*.ts`, `audio/` |
+| `gfx/` (particles, backgrounds, post effects, renderer, fonts) | `gfx/` |
+| `scenes/` | `scenes/` |
+
+- Scenes draw onto an offscreen canvas; one effect stack composites shake,
+  chromatic aberration, flash and vignette in a single pass.
+- Gameplay values (levels, difficulty, themes, story) live in `web/src/data/*.json`.
+- Sound is synthesised at runtime (Web Audio); the game ships no font, sound or
+  image files.
+- The web code detects capabilities, not user agents. `desktop/` and `mobile/`
+  load `web/dist` unchanged; only the desktop shell adds a QUIT button.
+- The porting notes per area are in [`docs/port/`](docs/port/).
+
+---
+
+## Project layout (Python version)
 
 ```
 run_game.py           launcher
@@ -209,8 +288,26 @@ docker compose -f compose.test.yaml run --rm web-test
 docker compose -f compose.test.yaml run --rm web-e2e
 ```
 
+### Tests (web, Docker)
+
+Also see [Web build checks](#web-build-checks-docker). The CI workflow runs the
+same type-check and unit tests.
+
+---
+
+## Credits
+
+| Asset | Source | Licence |
+| --- | --- | --- |
+| Game graphics and sound effects | Original: generated in code at runtime, no asset files | This repo's licence (MIT) |
+| Fonts | None bundled; the game uses the system font stack of the player's device | n/a |
+| Screenshots in `docs/media/` | Captured from this game | MIT |
+| [PixiJS](https://pixijs.com/) | npm `pixi.js` | MIT |
+| Android launcher icons and splash screen | Default [Capacitor](https://capacitorjs.com/) project template | MIT |
+| [Electron](https://www.electronjs.org/), [pygame](https://www.pygame.org/) | Runtime dependencies | MIT, LGPL-2.1 |
+
 ---
 
 ## License
 
-MIT
+MIT. Back to the portfolio: [tamer196.github.io](https://tamer196.github.io).

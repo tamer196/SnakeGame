@@ -1004,6 +1004,10 @@ def _play_level(lvl: Any, frames: int, fonts: FontBook,
 def test_full_frame() -> None:
     import time
 
+    # The game draws from Python's global RNG. Seed it so "food was eaten" below does
+    # not depend on where the random spawns land (it failed once in CI at total=0).
+    random.seed(20261217)
+
     fonts = FontBook()
     cv = canvas()
     screen = pygame.Surface(C.WINDOW_SIZE).convert()

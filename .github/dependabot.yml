@@ -7,16 +7,23 @@ updates:
     cooldown: { default-days: 7 }   # same 7-day cooldown as npm; security updates are not delayed
     groups: { actions: { patterns: ["*"] } }
   - package-ecosystem: npm
-    directory: /            # APP_DIR (SnakeGame: /web)
+    directory: /web         # APP_DIR
     schedule: { interval: monthly }
     cooldown: { default-days: 7 }   # never propose a version younger than 7 days (SEC-07); security updates are not delayed
     open-pull-requests-limit: 3
     groups:
       minor-and-patch: { update-types: [minor, patch] }
   - package-ecosystem: docker
-    directory: /
+    directory: /web         # web/Dockerfile
     schedule: { interval: monthly }
     cooldown: { default-days: 7 }
+  - package-ecosystem: npm
+    directory: /mobile      # Capacitor wrapper
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
+    groups:
+      minor-and-patch: { update-types: [minor, patch] }
   - package-ecosystem: docker-compose   # images in compose files; wave 2: the pinned sha-* API tags (SEC-12, SEC-15)
     directory: /
     schedule: { interval: monthly }

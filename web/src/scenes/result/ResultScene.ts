@@ -546,8 +546,7 @@ export abstract class ResultScene extends Scene {
     }
   }
 
-  /** Keyboard shortcuts - strictly a mirror of what is on screen, except the
-   * Enter branch, which fires the first enabled button whatever its data. */
+  /** Keyboard shortcuts - strictly a mirror of what is on screen. */
   private keyAction(): unknown {
     const available = this.actions();
     const enabled = this.buttons.filter((b) => b.enabled);
@@ -565,9 +564,6 @@ export abstract class ResultScene extends Scene {
       if (ev.key === "Escape" && available.has("menu")) return "menu";
       if (ev.key === "l" && available.has("levels")) return "levels";
       if (ev.key === "r" && available.has("retry")) return "retry";
-      if (ev.key === "Enter" || ev.key === " ") {
-        for (const b of this.buttons) if (b.enabled) return b.data;
-      }
     }
     return null;
   }

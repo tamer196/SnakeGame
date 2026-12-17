@@ -19,7 +19,12 @@ export function pauseHints(kind: InputKind): readonly [string, string, string] {
   const resume = "ESC OR P RESUMES  ·  M TOGGLES SOUND";
   switch (kind) {
     case "touch":
-      return ["MOVE   drag to steer", "BOOST  tap with a second finger", resume];
+      // No Esc, P or M on a phone: the buttons above do all three jobs.
+      return [
+        "MOVE   drag to steer",
+        "BOOST  tap with a second finger",
+        "TAP RESUME TO KEEP PLAYING  ·  TAP SOUND TO MUTE",
+      ];
     case "keyboard":
       return ["MOVE   steer with the mouse or touch", "BOOST  right mouse button or a second finger", resume];
     default:
@@ -81,7 +86,9 @@ export function modeFooter(kind: InputKind): string {
     case "touch":
       return "TAP A CARD TO PLAY  ·  TAP A DIFFICULTY TO CHANGE IT";
     case "keyboard":
-      return "ENTER STORY  ·  F FREE PLAY  ·  ARROWS CHANGE DIFFICULTY  ·  ESC BACK";
+      // Tab / Shift+Tab and Up / Down walk the focus, Left / Right step the
+      // difficulty, Enter acts on the focused item (STORY until focus shows).
+      return "TAB/UP/DOWN MOVE  ·  LEFT/RIGHT DIFFICULTY  ·  ENTER ACTS  ·  F FREE PLAY";
     default:
       return "CLICK A CARD TO PLAY  -  CLICK A DIFFICULTY TO CHANGE IT  -  ESC GOES BACK";
   }
@@ -109,6 +116,18 @@ export function settingsPreviewHint(kind: InputKind): string {
     default:
       return "Hover a switch to see what it does - the strip above shows it live.";
   }
+}
+
+/** Settings' display-mode description. F11 is a desktop key, so a phone does not read it. */
+export function settingsDisplayDesc(kind: InputKind): string {
+  return kind === "touch"
+    ? "How the game fills your screen."
+    : "How the game fills your screen.  F11 toggles fullscreen anywhere in the game.";
+}
+
+/** Whether Settings shows its "F11  FULLSCREEN" chip. */
+export function showsF11Hint(kind: InputKind): boolean {
+  return kind !== "touch";
 }
 
 /** The tagline under the title. The brand line names the mouse; a phone reads touch. */

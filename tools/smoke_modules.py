@@ -862,8 +862,9 @@ def _play_level(lvl: Any, frames: int, fonts: FontBook,
 
     bg = bg_mod.make_background(theme.bg_style, theme, ARENA)
     sn = snake_mod.Snake(ARENA.centerx, ARENA.centery, length=24)
-    ff = food_mod.FoodField(ARENA, theme)
-    pf = pw_mod.PowerUpField(ARENA, theme)
+    # Own RNGs per level: FoodField and PowerUpField would otherwise seed from OS entropy.
+    ff = food_mod.FoodField(ARENA, theme, rng=random.Random(1000 + lvl.index))
+    pf = pw_mod.PowerUpField(ARENA, theme, rng=random.Random(2000 + lvl.index))
     eff = pw_mod.ActiveEffects()
     obstacles = obs_mod.build_obstacles(lvl.obstacle_spec, ARENA)
     ps = part_mod.ParticleSystem(C.MAX_PARTICLES)
@@ -1003,6 +1004,10 @@ def _play_level(lvl: Any, frames: int, fonts: FontBook,
 
 def test_full_frame() -> None:
     import time
+
+    # The game draws from Python's global RNG. Seed it so "food was eaten" below does
+    # not depend on where the random spawns land (it failed once in CI at total=0).
+    random.seed(20261217)
 
     fonts = FontBook()
     cv = canvas()

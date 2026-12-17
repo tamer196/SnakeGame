@@ -398,12 +398,13 @@ class PowerUp:
 class PowerUpField:
     """Spawns, ages, draws and hands out the runes for one level."""
 
-    def __init__(self, rect: "pygame.Rect", theme: "Theme") -> None:
+    def __init__(self, rect: "pygame.Rect", theme: "Theme",
+                 rng: "random.Random | None" = None) -> None:
         self.rect: pygame.Rect = self._as_rect(rect)
         self.theme = theme
         self.items: List[PowerUp] = []
         self.enabled: bool = True
-        self.rng = random.Random()
+        self.rng = rng or random.Random()
         self._clock: float = 0.0
         self._timer: float = self._roll_interval() * self.rng.uniform(0.55, 1.0)
         self._last_kind: str = ""

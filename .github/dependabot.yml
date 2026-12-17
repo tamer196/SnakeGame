@@ -20,7 +20,7 @@ updates:
   - package-ecosystem: npm
     directory: /mobile      # Capacitor wrapper
     schedule: { interval: monthly }
-    cooldown: { default-days: 7 }
+    cooldown: { default-days: 7 }   # never propose a version younger than 7 days (SEC-07); security updates are not delayed
     open-pull-requests-limit: 3
     groups:
       minor-and-patch: { update-types: [minor, patch] }

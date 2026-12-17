@@ -275,13 +275,14 @@ class FoodField:
     the internal timers place their spawns legally too.
     """
 
-    def __init__(self, rect: "pygame.Rect", theme: "Theme") -> None:
+    def __init__(self, rect: "pygame.Rect", theme: "Theme",
+                 rng: "random.Random | None" = None) -> None:
         self.rect: pygame.Rect = self._as_rect(rect)
         self.theme = theme
         self.items: List[Food] = []
         self.avoid: List[Tuple[float, float, float]] = []
         self.auto_special: bool = True
-        self.rng = random.Random()
+        self.rng = rng or random.Random()
         self._t: float = 0.0
         self._next_bonus: float = self.rng.uniform(*BONUS_INTERVAL)
         self._next_mega: float = self.rng.uniform(*MEGA_INTERVAL)

@@ -149,7 +149,9 @@ describe("hints follow the last input", () => {
   it("tells a touch player to tap, with no Esc, P or M wording", () => {
     const line = pauseHints("touch")[2];
     expect(line).toBe("TAP RESUME TO KEEP PLAYING  ·  TAP SOUND TO MUTE");
-    expect(line).not.toMatch(/esc|p|m|key/i);
+    const words = line.toUpperCase().split(/[^A-Z0-9]+/);
+    for (const w of ["ESC", "P", "M"]) expect(words).not.toContain(w);
+    expect(line).not.toMatch(/key/i);
   });
 });
 
@@ -233,7 +235,7 @@ describe("AutoPause: pause when the tab is hidden or the window blurs", () => {
 // ---------------------------------------------------------------------------
 
 describe("copy on Level Select, Mode Select, Story, Settings and the title", () => {
-  const NAMES_A_MOUSE = /mouse|click|hover|esc|right-click/i;
+  const NAMES_A_MOUSE = /mouse|click|hover|\besc\b|right-click/i;
   const NAMES_A_CLICK = /mouse|click|hover/i;
 
   const screens = (kind: InputKind): Record<string, string> => ({

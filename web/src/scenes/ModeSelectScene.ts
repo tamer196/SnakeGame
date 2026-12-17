@@ -605,7 +605,6 @@ export class ModeSelectScene extends Scene {
     }
   }
 
-  /** Advance one card's entrance, hover weight and button state. */
   /** The ring and the spoken name for the focused item. */
   private drawFocus(): void {
     const items = this.focusables();
@@ -615,6 +614,7 @@ export class ModeSelectScene extends Scene {
     this.ring.draw(this.focus.visible && at ? { ...at.rect } : null, false);
   }
 
+  /** Advance one card's entrance, hover weight and button state. */
   private updateCard(card: Card, dt: number, held: boolean, kHover: number, kPress: number): void {
     card.appear = clamp((this.elapsed - card.delay) / Math.max(0.001, INTRO_TIME), 0, 1);
     const rise = (1 - easeOutCubic(card.appear)) * INTRO_RISE;

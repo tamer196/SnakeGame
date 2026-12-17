@@ -22,6 +22,8 @@ import {
   levelBriefing,
   levelCta,
   modeFooter,
+  settingsDisplayDesc,
+  showsF11Hint,
   settingsPreviewHint,
   storyReveal,
   subtitleFor,
@@ -134,12 +136,22 @@ describe("hints follow the last input", () => {
     expect(touch).not.toContain("click");
   });
 
-  it("gives the pause overlay three lines for every input, ending with the resume hint", () => {
-    for (const kind of kinds) {
-      const lines = pauseHints(kind);
-      expect(lines).toHaveLength(3);
-      expect(lines[2]).toBe("ESC OR P RESUMES  ·  M TOGGLES SOUND");
+  it("gives the pause overlay three lines for every input", () => {
+    for (const kind of kinds) expect(pauseHints(kind)).toHaveLength(3);
+  });
+
+  it("keeps the Esc / P / M resume line for mouse and keyboard players", () => {
+    for (const kind of ["mouse", "keyboard"] as const) {
+      expect(pauseHints(kind)[2]).toBe("ESC OR P RESUMES  ·  M TOGGLES SOUND");
     }
+  });
+
+  it("tells a touch player to tap, with no Esc, P or M wording", () => {
+    const line = pauseHints("touch")[2];
+    expect(line).toBe("TAP RESUME TO KEEP PLAYING  ·  TAP SOUND TO MUTE");
+    const words = line.toUpperCase().split(/[^A-Z0-9]+/);
+    for (const w of ["ESC", "P", "M"]) expect(words).not.toContain(w);
+    expect(line).not.toMatch(/key/i);
   });
 });
 
@@ -223,7 +235,7 @@ describe("AutoPause: pause when the tab is hidden or the window blurs", () => {
 // ---------------------------------------------------------------------------
 
 describe("copy on Level Select, Mode Select, Story, Settings and the title", () => {
-  const NAMES_A_MOUSE = /mouse|click|hover|esc|right-click/i;
+  const NAMES_A_MOUSE = /mouse|click|hover|\besc\b|right-click/i;
   const NAMES_A_CLICK = /mouse|click|hover/i;
 
   const screens = (kind: InputKind): Record<string, string> => ({
@@ -252,6 +264,27 @@ describe("copy on Level Select, Mode Select, Story, Settings and the title", () 
     }
     // The hidden Free Play shortcut is now written on screen.
     expect(modeFooter("keyboard")).toContain("F FREE PLAY");
+  });
+
+  it("describes the real Mode Select keys for the keyboard", () => {
+    const line = modeFooter("keyboard");
+    expect(line).toBe(
+      "TAB/UP/DOWN MOVE  ·  LEFT/RIGHT DIFFICULTY  ·  ENTER ACTS  ·  F FREE PLAY",
+    );
+    // Left/Right step the difficulty; the old "ARROWS CHANGE DIFFICULTY" also
+    // claimed Up/Down did, which move focus instead.
+    expect(line).not.toContain("ARROWS");
+    // Fits beside the BACK button: no longer than the longest existing line.
+    expect(line.length).toBeLessThanOrEqual(modeFooter("mouse").length);
+  });
+
+  it("hides Settings' F11 hint from a touch player only", () => {
+    expect(showsF11Hint("touch")).toBe(false);
+    expect(settingsDisplayDesc("touch")).not.toMatch(/f11/i);
+    for (const kind of ["mouse", "keyboard"] as const) {
+      expect(showsF11Hint(kind)).toBe(true);
+      expect(settingsDisplayDesc(kind)).toContain("F11 toggles fullscreen");
+    }
   });
 
   it("keeps the original desktop wording for the mouse", () => {

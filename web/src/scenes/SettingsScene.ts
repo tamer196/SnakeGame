@@ -72,7 +72,7 @@ import { grouped } from "../ui/format";
 import { Panel } from "../ui/panel";
 import { Label } from "../ui/text";
 import { wrapText } from "../ui/wrap";
-import { settingsPreviewHint } from "../ui/hints";
+import { settingsDisplayDesc, settingsPreviewHint, showsF11Hint } from "../ui/hints";
 
 // --------------------------------------------------------------------------
 // Layout (settings.py:73-95). Authored once against the 1280x720 canvas.
@@ -99,8 +99,6 @@ const VALUE_W = 166;
 // --------------------------------------------------------------------------
 // Copy (settings.py:100-116). Runs of 2-3 spaces are load-bearing.
 // --------------------------------------------------------------------------
-const DISPLAY_DESC =
-  "How the game fills your screen.  F11 toggles fullscreen anywhere in the game.";
 const DIFF_DESC = "Lives, pace and how cruel your own coil is.";
 const SOUND_DESC = "Menu clicks, pickups, explosions and the win fanfare.";
 const FX_DESC =
@@ -297,7 +295,7 @@ export class SettingsScene extends Scene {
 
     // Five rows plus the preview panel share the same furniture.
     const rows: Array<[{ x: number; y: number; w: number; h: number }, string, string]> = [
-      [ROW_DISPLAY, "DISPLAY MODE", DISPLAY_DESC],
+      [ROW_DISPLAY, "DISPLAY MODE", settingsDisplayDesc("mouse")],
       [ROW_DIFF, "DIFFICULTY", DIFF_DESC],
       [ROW_SOUND, "SOUND", SOUND_DESC],
       [ROW_FX, "VISUAL EFFECTS", FX_DESC],
@@ -1120,6 +1118,11 @@ export class SettingsScene extends Scene {
         lerpColor(theme.textDim, UI_GOOD, 0.2 + 0.6 * this.resetFlash),
       );
     }
+
+    // F11 is a desktop key: a touch player reads neither the chip nor the sentence.
+    const input = this.game.input?.lastInput ?? "mouse";
+    this.rowDescs[0]!.set(settingsDisplayDesc(input));
+    this.f11Hint.visible = showsF11Hint(input);
 
     // Preview hint: the hovered switch's description, or the nudge.
     const hintColor = this.fxHint

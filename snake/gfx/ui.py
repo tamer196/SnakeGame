@@ -328,8 +328,15 @@ def _bar_fill(w: int, h: int, color: RGB) -> pygame.Surface:
 
 
 def draw_bar(surface: pygame.Surface, rect: Any, frac: float, color: Sequence[int], *,
-             bg: Optional[Sequence[int]] = None, border: bool = True) -> None:
-    """A rounded progress / stamina bar with a glowing leading edge."""
+             bg: Optional[Sequence[int]] = None, border: bool = True,
+             t: Optional[float] = None) -> None:
+    """A rounded progress / stamina bar with a glowing leading edge.
+
+    `t` is the animation clock in seconds for the breathing glow.  Callers that
+    already own a frame clock (the HUD) pass it, so one frame always renders the
+    same pixels; without it the wall clock is used, which is fine for menus but
+    makes two renders of the same frame differ.
+    """
     try:
         r = _rect(rect)
         if r.w < 3 or r.h < 2:
@@ -346,7 +353,8 @@ def draw_bar(surface: pygame.Surface, rect: Any, frac: float, color: Sequence[in
         fill = _bar_fill(r.w, r.h, col)
         surface.blit(fill, r.topleft, area=pygame.Rect(0, 0, fill_w, r.h))
         # Leading edge: a soft bloom that breathes, so the bar never looks dead.
-        breathe = 0.55 + 0.25 * pulse(pygame.time.get_ticks() * 0.004, 2.2)
+        clock = pygame.time.get_ticks() * 0.001 if t is None else float(t)
+        breathe = 0.55 + 0.25 * pulse(clock * 4.0, 2.2)
         _blit_glow(surface, r.x + fill_w, r.centery, r.h * 1.5, col, breathe)
     except Exception:
         pass
@@ -1065,7 +1073,7 @@ def _draw_hud_impl(surface: pygame.Surface, game: Any, state: Dict[str, Any],
     goal_col = P.lerp_color(accent, P.UI_GOOD, _step(eaten / goal, 8))
     if anim.food_pop > 0.01:
         goal_col = P.lerp_color(goal_col, P.UI_WHITE, _step(anim.food_pop * 0.8, 4))
-    draw_bar(surface, bar, eaten / goal, goal_col)
+    draw_bar(surface, bar, eaten / goal, goal_col, t=t)
     draw_text(surface, f"{min(eaten, goal)} / {goal}", f_tiny,
               P.lerp_color(dim, P.UI_WHITE, _step(0.35 + 0.5 * anim.food_pop, 4)), (532, 53))
 
@@ -1100,7 +1108,7 @@ def _draw_hud_impl(surface: pygame.Surface, game: Any, state: Dict[str, Any],
     label_col = P.lerp_color(dim, boost_col,
                              _step(0.5 + 0.5 * pulse(t, 6.0), 4) if low else 0.4)
     draw_text(surface, "BOOST", f_tiny, label_col, (900, 7))
-    draw_bar(surface, pygame.Rect(958, 12, 222, 12), frac, boost_col)
+    draw_bar(surface, pygame.Rect(958, 12, 222, 12), frac, boost_col, t=t)
     try:
         boosting = bool(getattr(game, "mouse_buttons", {}).get(3)) and frac > 0.0
     except Exception:

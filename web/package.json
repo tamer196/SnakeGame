@@ -20,10 +20,10 @@
     "e2e": "playwright test"
   },
   "dependencies": {
-    "pixi.js": "^8.6.0"
+    "pixi.js": "^8.23.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.56.1",
+    "@playwright/test": "1.66.0",
     "puppeteer-core": "^25.5.0",
     "typescript": "^5.7.2",
     "vite": "^6.4.6",

@@ -7,7 +7,7 @@
 # never fills the checkout with Linux binaries.
 services:
   web-test:
-    image: node:22-bookworm-slim
+    image: node:24.23.0-bookworm-slim   # same Node line as web/Dockerfile and web/.nvmrc (ADR-001, ADR-005)
     working_dir: /src
     volumes:
       - ./web:/src
@@ -22,7 +22,7 @@ services:
   # Playwright flows against the Pages build served from /SnakeGame/ (needs the SwiftShader WebGL
   # that ships in the image). Tag matches @playwright/test in web/package.json.
   web-e2e:
-    image: mcr.microsoft.com/playwright:v1.56.1-noble
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
     working_dir: /src
     ipc: host
     volumes:

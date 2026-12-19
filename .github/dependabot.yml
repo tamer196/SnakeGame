@@ -1,4 +1,7 @@
 # shared: dependabot v1.0.0 (tamer196/tamer196.github.io/shared)
+# Repo-local (PORT-67): majors are planned tasks, so Dependabot must not propose them (same rule as PORT-61).
+# The majors-only ignores do not block security updates (documented for update-types). Whether the name-only Playwright ignores below
+# also hide Playwright security PRs is not documented: check it in the first Dependabot run after merge (PORT-67).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -6,6 +9,9 @@ updates:
     schedule: { interval: monthly }
     cooldown: { default-days: 7 }   # same 7-day cooldown as npm; security updates are not delayed
     groups: { actions: { patterns: ["*"] } }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /web         # APP_DIR
     schedule: { interval: monthly }
@@ -13,10 +19,19 @@ updates:
     open-pull-requests-limit: 3
     groups:
       minor-and-patch: { update-types: [minor, patch] }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # Playwright is pinned exactly and must equal the image in compose.test.yaml (DOCKER_STANDARDS):
+      # bump @playwright/test, the lockfile and that image together in one planned task.
+      - dependency-name: "@playwright/test"
   - package-ecosystem: docker
     directory: /web         # web/Dockerfile
     schedule: { interval: monthly }
     cooldown: { default-days: 7 }
+    ignore:   # stay on the Node 24 LTS line (ADR-001, ADR-005); a new LTS is a planned task
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /mobile      # Capacitor wrapper
     schedule: { interval: monthly }
@@ -24,9 +39,17 @@ updates:
     open-pull-requests-limit: 3
     groups:
       minor-and-patch: { update-types: [minor, patch] }
+    ignore:   # Capacitor core, android and cli move together (major = Android toolchain change): planned task
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker-compose   # images in compose files; wave 2: the pinned sha-* API tags (SEC-12, SEC-15)
     directory: /
     schedule: { interval: monthly }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # The Playwright image must equal @playwright/test in web/package-lock.json (DOCKER_STANDARDS).
+      - dependency-name: mcr.microsoft.com/playwright
   # .NET repos only:
   # - package-ecosystem: nuget
   #   directory: /

@@ -39,7 +39,7 @@ env:
 jobs:
   frontend:
     name: Front end
-    runs-on: ubuntu-24.04 # not ubuntu-latest (26.04): Playwright 1.56.1 does not support it; move both together
+    runs-on: ubuntu-24.04 # not ubuntu-latest (26.04): check Playwright supports the new OS before moving
     timeout-minutes: 20
     defaults:
       run:

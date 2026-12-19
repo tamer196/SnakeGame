@@ -22,7 +22,7 @@ services:
   # Playwright flows against the Pages build served from /SnakeGame/ (needs the SwiftShader WebGL
   # that ships in the image). Tag matches @playwright/test in web/package.json.
   web-e2e:
-    image: mcr.microsoft.com/playwright:v1.65.2-noble
+    image: mcr.microsoft.com/playwright:v1.66.1-noble
     working_dir: /src
     ipc: host
     volumes:

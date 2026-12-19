@@ -49,7 +49,8 @@ updates:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
       # The Playwright image must equal @playwright/test in web/package-lock.json (DOCKER_STANDARDS).
-      - dependency-name: mcr.microsoft.com/playwright
+      - dependency-name: playwright                      # Dependabot names the image without its registry (PR "bump playwright")
+      - dependency-name: mcr.microsoft.com/playwright    # kept in case the registry form is matched
   # .NET repos only:
   # - package-ecosystem: nuget
   #   directory: /

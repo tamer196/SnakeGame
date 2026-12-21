@@ -49,6 +49,15 @@ const BOUND_KEYS: ReadonlySet<string> = new Set([
   "Backspace",
 ]);
 
+/** True for the hidden cross-link anchors, so their keys reach the browser. */
+function isLinkTarget(target: EventTarget | null): boolean {
+  return (
+    typeof HTMLAnchorElement !== "undefined" &&
+    target instanceof HTMLAnchorElement &&
+    target.closest("#xlinks") !== null
+  );
+}
+
 interface TouchRec {
   id: number;
   /** Anchor in design space, where the drag began. */
@@ -204,6 +213,9 @@ export class InputManager {
    */
   private onKey(e: KeyboardEvent, isDown: boolean): void {
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    // A focused cross-link (the hidden <a> mirror, FR-21) is a real link: Enter,
+    // Space and Tab are the browser's to handle there, not the menu's.
+    if (isLinkTarget(e.target) && (key === "Enter" || key === " " || key === "Tab")) return;
     if (isDown) this.lastInput = "keyboard";
     if (isDown) this.game.keysDown.add(key);
     else this.game.keysDown.delete(key);

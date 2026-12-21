@@ -39,14 +39,19 @@ import type { Audio } from "../audio";
 import { canvasTexture, context2d, createCanvas, cssRgb, whiteTexture } from "../gfx/textures";
 import { Button } from "../ui/Button";
 import { announce, announceFocus, soundMessage } from "../ui/announce";
+import { CrossLinkRow, activateLink } from "../ui/CrossLinkRow";
+import { NEW_TAB_CAPTION, linkFromData } from "../ui/crossLinks";
 import { FocusRing, MenuFocus } from "../ui/focus";
 import { AUTO_PAUSE_TOAST, pauseHints } from "../ui/hints";
 import { Panel } from "../ui/panel";
 import { Label } from "../ui/text";
+import { mountLinkAnchors, unmountLinkAnchors } from "../ui/linkAnchors";
 
 /** Panel geometry. pause.py:31-39 */
 const PANEL_W = 470;
-const PANEL_H = 646;
+// 692, up from 646: the "OPENS IN A NEW TAB" caption and the PORTFOLIO / CODE
+// pills (FR-21) sit between the buttons and the hint lines.
+const PANEL_H = 692;
 const BTN_H = 54;
 const BTN_GAP = 11;
 /** How aggressively the frozen frame is blurred: bigger is blurrier and cheaper. */
@@ -63,6 +68,16 @@ const RULE_Y = 118;
 
 /** Three footer lines: steer, boost, resume. Wording follows the last input. */
 const HINT_COUNT = 3;
+/** Distance between the footer lines. */
+const HINT_PITCH = 17;
+
+/**
+ * Offsets from the panel top. The buttons end at 547 (168 + 6 x 54 + 5 x 11);
+ * the caption, the pills and the hint lines follow, 10 px above the bottom edge.
+ */
+const LINKS_CAPTION_Y = 556;
+const LINKS_TOP = 574;
+const HINTS_TOP = 632;
 
 const SPECS: ReadonlyArray<readonly [string, string, "primary" | "ghost" | "danger"]> = [
   ["resume", "RESUME", "primary"],
@@ -139,6 +154,8 @@ export class PauseScene extends Scene {
   private readonly rule = new Sprite();
   private readonly levelLabel: Label;
   private readonly caption: Label;
+  private readonly linksCaption: Label;
+  private readonly links: CrossLinkRow;
   private readonly hints: Label[] = [];
   private readonly buttons: Button[] = [];
   private readonly baseY: number[] = [];
@@ -159,6 +176,8 @@ export class PauseScene extends Scene {
 
     this.root.addChild(this.blur, this.scrim, this.panel, this.title, this.rule);
     this.root.addChild(this.levelLabel, this.caption);
+    this.linksCaption = new Label(game.fonts, game.fonts.tiny);
+    this.root.addChild(this.linksCaption);
     this.toast = new Label(game.fonts, game.fonts.tiny);
     this.root.addChild(this.toast);
 
@@ -178,6 +197,10 @@ export class PauseScene extends Scene {
       this.root.addChild(btn.root);
     });
     void panelX;
+
+    // New tab: the round stays paused underneath. Centred on the panel.
+    this.links = new CrossLinkRow(game.fonts, "new-tab", "center", cx, panelY + LINKS_TOP);
+    this.root.addChild(this.links.root);
 
     for (let i = 0; i < HINT_COUNT; i++) {
       const l = new Label(game.fonts, game.fonts.tiny);
@@ -214,10 +237,12 @@ export class PauseScene extends Scene {
 
     this.snapshot();
     this.syncSoundLabel();
+    mountLinkAnchors("new-tab");
     announce(this.auto ? "Paused. The tab was hidden." : "Paused.");
   }
 
   override onExit(): void {
+    unmountLinkAnchors();
     // The snapshot is a full-screen texture and is invalid the moment the
     // frame behind us changes.
     this.blurTexture?.destroy(true);
@@ -266,6 +291,11 @@ export class PauseScene extends Scene {
   // input
   // -------------------------------------------------------------------
 
+  /** Keyboard order: the six buttons, then PORTFOLIO and CODE. */
+  private focusables(): Button[] {
+    return [...this.buttons, ...this.links.buttons];
+  }
+
   private soundLabel(): string {
     return this.sound?.muted ? "SOUND:  OFF" : "SOUND:  ON";
   }
@@ -282,6 +312,13 @@ export class PauseScene extends Scene {
 
   private activate(key: string): void {
     if (this.closing && key !== "sound") return;
+    if (linkFromData(key)) {
+      // A new tab with noopener. Nothing here touches the scene stack, so the
+      // round is exactly as paused when the player comes back.
+      this.cue("click");
+      activateLink(key, "new-tab");
+      return;
+    }
     switch (key) {
       case "resume":
         this.closing = true;
@@ -352,15 +389,16 @@ export class PauseScene extends Scene {
     let fired: string | null = null;
     for (const ev of this.game.uiEvents) {
       if (ev.type === "move") this.focus.pointerMoved();
-      for (const b of this.buttons) {
+      for (const b of this.focusables()) {
         if (b.handlePointer(ev) && fired === null) fired = String(b.data);
       }
     }
     const shift = this.game.keysDown.has("Shift");
+    const focusables = this.focusables();
     for (const ev of this.game.keyEvents) {
       if (ev.type !== "down" || ev.repeat) continue;
-      if (this.focus.handle(ev, this.buttons.length, shift) === "activate") {
-        fired ??= String(this.buttons[this.focus.index]?.data ?? "resume");
+      if (this.focus.handle(ev, focusables.length, shift) === "activate") {
+        fired ??= String(focusables[this.focus.index]?.data ?? "resume");
       } else if (ev.key === "Escape" || ev.key === "p") fired ??= "resume";
       else if (ev.key === "r") fired ??= "restart";
       else if (ev.key === "m") fired ??= "sound";
@@ -384,6 +422,19 @@ export class PauseScene extends Scene {
       b.update(d, this.game.pointer);
       if (b.hovered && !was) this.cue("hover");
       if (this.focus.visible && i === this.focus.index) b.hoverT = 1;
+    }
+
+    // Settings can sit on top and take the mirror away; put it back once this
+    // scene is the one being updated again. A no-op while it is already there.
+    mountLinkAnchors("new-tab");
+
+    const py = (C.WINDOW_H - PANEL_H) * 0.5 + offset;
+    this.links.place(py + LINKS_TOP);
+    for (const b of this.links.buttons) {
+      const was = b.hovered;
+      b.update(d, this.game.pointer);
+      if (b.hovered && !was) this.cue("hover");
+      if (this.focus.visible && b === focusables[this.focus.index]) b.hoverT = 1;
     }
 
     this.draw(offset);
@@ -439,8 +490,9 @@ export class PauseScene extends Scene {
 
     for (const b of this.buttons) b.draw(theme, this.t);
 
-    if (this.focus.consumeMoved()) announceFocus(this.buttons, this.focus.index);
-    const focused = this.focus.visible ? this.buttons[this.focus.index] : undefined;
+    const focusables = this.focusables();
+    if (this.focus.consumeMoved()) announceFocus(focusables, this.focus.index);
+    const focused = this.focus.visible ? focusables[this.focus.index] : undefined;
     this.ring.draw(focused ? { ...focused.rect } : null, focused?.data === "menu");
 
     this.toast.visible = this.auto;
@@ -450,15 +502,19 @@ export class PauseScene extends Scene {
       this.toast.place(cx, py + 152, "center");
     }
 
-    // Sits under the last button; anchoring to the panel bottom has to leave
-    // the three lines room.
-    const hy = py + PANEL_H - 76;
+    this.linksCaption.set(NEW_TAB_CAPTION);
+    this.linksCaption.setColor(shade(theme.textDim, 0.9));
+    this.linksCaption.place(cx, py + LINKS_CAPTION_Y, "center");
+    this.links.draw(theme, this.t);
+
+    // Under the pills, with the panel's bottom edge 10 px below the last line.
+    const hy = py + HINTS_TOP;
     const lines = pauseHints(this.game.input?.lastInput ?? "mouse");
     for (let i = 0; i < this.hints.length; i++) {
       const l = this.hints[i]!;
       l.set(lines[i]!);
       l.setColor(shade(theme.textDim, 0.95 - 0.12 * i));
-      l.place(cx, hy + i * 19, "center");
+      l.place(cx, hy + i * HINT_PITCH, "center");
     }
   }
 }

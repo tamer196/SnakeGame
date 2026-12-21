@@ -47,12 +47,15 @@ import { makeRng } from "../core/mathx";
 import { Bar } from "../ui/bar";
 import { Button, type ButtonStyle } from "../ui/Button";
 import { announce, announceFocus } from "../ui/announce";
+import { CrossLinkRow, activateLink } from "../ui/CrossLinkRow";
+import { linkFromData } from "../ui/crossLinks";
 import { FocusRing, MenuFocus } from "../ui/focus";
 import { grouped } from "../ui/format";
 import { FOOTER_HINT, subtitleFor } from "../ui/hints";
 import { uiGlowSprite, setUiGlow } from "../ui/glow";
 import { Panel } from "../ui/panel";
 import { Label, glyphTexture } from "../ui/text";
+import { mountLinkAnchors, unmountLinkAnchors } from "../ui/linkAnchors";
 
 /** Seconds one theme holds the screen before the next takes over. menu.py:63 */
 const THEME_PERIOD = 11.0;
@@ -69,6 +72,16 @@ const BUTTON_STAGGER = 0.075;
 const BUTTON_SLIDE = 190.0;
 
 const TITLE_MAX_W = C.WINDOW_W - 200;
+
+/**
+ * The PORTFOLIO and CODE pills (FR-21): bottom-right, above the version. Their
+ * right edge is 22 px in from the window, their top 626, so the 82 px hit area
+ * (609-691) stops just short of the version line at 694.
+ */
+const LINKS_RIGHT = C.WINDOW_W - 22;
+const LINKS_TOP = 626;
+/** Seconds into the entrance when the pills appear, after the button stack. */
+const LINKS_APPEAR = 0.45;
 
 /** Demo snake tuning. menu.py:84-90 */
 const DEMO_MARGIN = 96.0;
@@ -128,6 +141,7 @@ export class MenuScene extends Scene {
   private readonly baseX: number[] = [];
   private readonly baseY: number[] = [];
   private readonly playCaption: Label;
+  private readonly links: CrossLinkRow;
 
   private readonly badgeLayer = new Container();
   private readonly badgeGlow: Sprite;
@@ -215,11 +229,18 @@ export class MenuScene extends Scene {
     this.root.addChild(this.demoView.container);
     this.root.addChild(this.titleLayer, this.subtitle);
     for (const b of this.buttons) this.root.addChild(b.root);
+    this.links = new CrossLinkRow(fonts, "same-tab", "right", LINKS_RIGHT, LINKS_TOP);
+    this.root.addChild(this.links.root);
     this.root.addChild(this.ring.root);
     this.root.addChild(this.playCaption, this.badgeLayer, this.badgeCaption);
     this.root.addChild(this.statsPanel, this.starBar);
     for (const l of this.statLabels) this.root.addChild(l);
     this.root.addChild(this.footerVersion, this.footerHint);
+  }
+
+  /** Keyboard order: the main stack first, then PORTFOLIO and CODE. */
+  private focusables(): Button[] {
+    return [...this.buttons, ...this.links.buttons];
   }
 
   // -------------------------------------------------------------------
@@ -267,6 +288,7 @@ export class MenuScene extends Scene {
     this.titleKey = "";
     this.focus.reset(0);
     announce("Neon Serpent. Main menu.");
+    mountLinkAnchors("same-tab");
     this.ringTimer = RING_PERIOD;
     this.rng = makeRng(0xc0ffee);
 
@@ -280,6 +302,7 @@ export class MenuScene extends Scene {
   }
 
   override onExit(): void {
+    unmountLinkAnchors();
     // Backgrounds hold pre-rendered full-screen layers; drop them so the menu
     // does not keep a dozen alive while the game is running.
     this.dropBackgrounds();
@@ -332,6 +355,14 @@ export class MenuScene extends Scene {
 
   private activate(action: string): void {
     this.sound?.play("click");
+    // PORTFOLIO and CODE open in the same tab: nothing is at risk on the title
+    // screen. The save is flushed first, because leaving the page may be the
+    // last thing this tab does.
+    if (linkFromData(action)) {
+      this.save.save();
+      activateLink(action, "same-tab");
+      return;
+    }
     switch (action) {
       case "play":
         // The mode picker owns story-vs-free and the difficulty; the menu
@@ -378,15 +409,16 @@ export class MenuScene extends Scene {
     let fired: string | null = null;
     for (const ev of this.game.uiEvents) {
       if (ev.type === "move") this.focus.pointerMoved();
-      for (const b of this.buttons) {
+      for (const b of this.focusables()) {
         if (b.handlePointer(ev) && fired === null) fired = String(b.data);
       }
     }
     const shift = this.game.keysDown.has("Shift");
+    const focusables = this.focusables();
     for (const ev of this.game.keyEvents) {
       if (ev.type !== "down" || ev.repeat) continue;
-      if (this.focus.handle(ev, this.buttons.length, shift) === "activate") {
-        fired ??= String(this.buttons[this.focus.index]?.data ?? "play");
+      if (this.focus.handle(ev, focusables.length, shift) === "activate") {
+        fired ??= String(focusables[this.focus.index]?.data ?? "play");
       } else if (ev.key === "p") fired ??= "play";
       else if (ev.key === "l") fired ??= "levels";
       else if (ev.key === "h" || ev.key === "F1") fired ??= "help";
@@ -617,8 +649,17 @@ export class MenuScene extends Scene {
       if (b.hovered && !was) this.sound?.play("hover");
       if (this.focus.visible && i === this.focus.index) b.hoverT = 1;
     }
-    if (this.focus.consumeMoved()) announceFocus(this.buttons, this.focus.index);
-    const focused = this.focus.visible ? this.buttons[this.focus.index] : undefined;
+    // The pills are not part of the stagger: they appear once the stack is in.
+    this.links.root.visible = this.entered >= LINKS_APPEAR;
+    const focusables = this.focusables();
+    for (const b of this.links.buttons) {
+      const was = b.hovered;
+      b.update(dt, this.game.pointer);
+      if (b.hovered && !was) this.sound?.play("hover");
+      if (this.focus.visible && b === focusables[this.focus.index]) b.hoverT = 1;
+    }
+    if (this.focus.consumeMoved()) announceFocus(focusables, this.focus.index);
+    const focused = this.focus.visible ? focusables[this.focus.index] : undefined;
     this.ring.draw(focused ? { ...focused.rect } : null, focused?.data === "quit");
   }
 
@@ -733,6 +774,8 @@ export class MenuScene extends Scene {
       b.root.visible = a > 0;
       if (a > 0) b.draw(this.theme, this.t);
     }
+
+    if (this.links.root.visible) this.links.draw(this.theme, this.t);
 
     const show = this.entered > 0.5;
     this.playCaption.visible = show;

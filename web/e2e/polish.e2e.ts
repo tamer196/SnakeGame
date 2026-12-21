@@ -373,12 +373,13 @@ test("pause menu: focus starts on RESUME, Enter resumes, and the focused item is
   await page.waitForFunction(() => (window as AnyWin).game.stackDepth === 2);
 
   await expect(page.locator("#a11y-live")).toHaveText("Paused.");
+  // Six buttons, then the PORTFOLIO and CODE links (FR-21): 8 stops in the focus order.
   await page.keyboard.press("ArrowDown"); // reveals the ring on RESUME
-  await expect(page.locator("#a11y-live")).toHaveText("Resume, button, 1 of 6");
+  await expect(page.locator("#a11y-live")).toHaveText("Resume, button, 1 of 8");
   await page.keyboard.press("ArrowDown");
-  await expect(page.locator("#a11y-live")).toHaveText("Restart level, button, 2 of 6");
+  await expect(page.locator("#a11y-live")).toHaveText("Restart level, button, 2 of 8");
   await page.keyboard.press("ArrowUp");
-  await expect(page.locator("#a11y-live")).toHaveText("Resume, button, 1 of 6");
+  await expect(page.locator("#a11y-live")).toHaveText("Resume, button, 1 of 8");
 
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => (window as AnyWin).game.stackDepth === 1);

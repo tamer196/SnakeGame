@@ -71,6 +71,7 @@ import { FocusRing, MenuFocus } from "../ui/focus";
 import { grouped } from "../ui/format";
 import { Panel } from "../ui/panel";
 import { Label } from "../ui/text";
+import { unmountLinkAnchors } from "../ui/linkAnchors";
 import { wrapText } from "../ui/wrap";
 import { settingsDisplayDesc, settingsPreviewHint, showsF11Hint } from "../ui/hints";
 
@@ -501,6 +502,8 @@ export class SettingsScene extends Scene {
     this.confirming = false;
     this.leaving = false;
     this.focus.reset(0);
+    // Pushed over the pause overlay, Settings must not leave its links reachable.
+    unmountLinkAnchors();
     announce("Settings.");
     this.flash = 0;
     this.resetFlash = 0;

@@ -112,6 +112,10 @@ The browser build (`web/`) plays on a phone as well as with a mouse.
 | **`M`** | Mute or unmute the sound, in play or in a menu |
 
 - The on-screen hints follow the last input you used: mouse, touch or keyboard.
+- **← PORTFOLIO** and **</> CODE** links sit bottom-right on the title screen (same tab) and at the
+  bottom of the pause overlay (new tab, so the round stays paused). Both are in the keyboard focus
+  order, have a 44 px-or-larger touch area, and are mirrored by visually hidden real links for
+  screen readers. Nothing is drawn over the arena during play.
 - The round pauses by itself when the tab is hidden or the window loses focus.
   Resuming is always your choice and replays the ready countdown.
 - Best scores per world and the sound setting are saved in the browser

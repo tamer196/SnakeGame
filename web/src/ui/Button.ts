@@ -328,6 +328,16 @@ export interface ButtonOptions {
    * without enlarging the visuals. Must not overlap a neighbour's hit area.
    */
   hitRect?: RectLike | null;
+  /**
+   * What a screen reader hears when keyboard focus lands here, when the drawn
+   * label is not it (a glyph in the label, or a link rather than a button).
+   */
+  a11y?: ButtonA11y | null;
+}
+
+export interface ButtonA11y {
+  readonly name: string;
+  readonly role: "button" | "link";
 }
 
 /**
@@ -442,6 +452,8 @@ export class Button {
   style: ButtonStyle;
   data: unknown;
   icon: string | null;
+  /** Spoken name and role; null means "the label, as a button". */
+  a11y: ButtonA11y | null;
 
   private labelText: string;
   private fontOverride: import("pixi.js").TextStyleOptions | null;
@@ -476,6 +488,7 @@ export class Button {
       : "primary";
     this.data = opts.data ?? null;
     this.icon = opts.icon ?? null;
+    this.a11y = opts.a11y ?? null;
     this.fontOverride = opts.font ?? null;
 
     const edge = C.UI_CORNER + PANEL_GLOW_SPREAD;

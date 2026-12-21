@@ -31,10 +31,15 @@ export function soundMessage(muted: boolean): string {
 }
 
 /** "Play, button, 1 of 4" */
-export function focusMessage(label: string, index: number, count: number): string {
+export function focusMessage(
+  label: string,
+  index: number,
+  count: number,
+  role: "button" | "link" = "button",
+): string {
   const clean = label.replace(/\s+/g, " ").trim().toLowerCase();
   const name = clean.charAt(0).toUpperCase() + clean.slice(1);
-  return `${name}, button, ${index + 1} of ${count}`;
+  return `${name}, ${role}, ${index + 1} of ${count}`;
 }
 
 /** Announce one item by name: "Story mode, button, 1 of 7". */
@@ -45,5 +50,5 @@ export function announceItem(name: string, index: number, count: number): void {
 /** Announce the focused button of a scene's list. */
 export function announceFocus(buttons: readonly Button[], index: number): void {
   const b = buttons[index];
-  if (b) announce(focusMessage(b.getLabel(), index, buttons.length));
+  if (b) announce(focusMessage(b.a11y?.name ?? b.getLabel(), index, buttons.length, b.a11y?.role));
 }

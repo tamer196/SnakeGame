@@ -14,7 +14,7 @@ import { Graphics, type Sprite } from "pixi.js";
 
 import type { Game } from "../../app/Game";
 import { getLevel } from "../../core/level";
-import { clamp, easeOutBack, pulse } from "../../core/mathx";
+import { clamp, easeOutBack, entranceDistance, pulse } from "../../core/mathx";
 import {
   UI_GOLD,
   UI_WHITE,
@@ -292,7 +292,7 @@ export class GameOverScene extends ResultScene {
       this.bestGlow.visible = show;
       this.bestLabel.visible = show;
       if (show) {
-        const scale = 0.7 + 0.3 * easeOutBack(pop);
+        const scale = 0.7 + 0.3 * entranceDistance(easeOutBack(pop));
         const glow = (0.45 + 0.35 * pulse(t, 5.0)) * pop;
         setHalo(this.bestGlow, 150 * scale, UI_GOLD, glow);
         // Python quantises the face size per frame; reproduce the staircase.

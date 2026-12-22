@@ -84,6 +84,16 @@ export function isMotionReduced(): boolean {
   return motionReduced;
 }
 
+/**
+ * How far a panel, card or label travels during its entrance: 1 is the whole
+ * way in. With MOTION off every entrance has already arrived, so panels open in
+ * place instead of sliding or scaling in. Use it for position and scale only;
+ * fades and stagger timing are not motion in this sense and keep their own clock.
+ */
+export function entranceDistance(raw: number): number {
+  return motionReduced ? 1 : raw;
+}
+
 /** Where a still glow rests when motion is reduced: the middle of the swing. */
 const PULSE_STILL = 0.6;
 

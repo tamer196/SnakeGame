@@ -24,7 +24,7 @@ import type { Game } from "../app/Game";
 import { Scene, SCENES, type SceneEnterArgs } from "../app/Scene";
 import { canQuit, shellBridge } from "../app/shell";
 import * as C from "../core/config";
-import { clamp, dist, easeOutBack, isMotionReduced, pulse } from "../core/mathx";
+import { clamp, dist, easeOutBack, entranceDistance, isMotionReduced, pulse } from "../core/mathx";
 import { LEVEL_COUNT } from "../core/level";
 import { getDifficulty, type Difficulty } from "../core/difficulty";
 import {
@@ -636,7 +636,7 @@ export class MenuScene extends Scene {
       const local = this.entered - i * BUTTON_STAGGER;
       let cx = this.baseX[i]!;
       if (local < BUTTON_ENTRANCE) {
-        const k = easeOutBack(clamp(local / BUTTON_ENTRANCE, 0, 1));
+        const k = entranceDistance(easeOutBack(clamp(local / BUTTON_ENTRANCE, 0, 1)));
         // Alternate the side each button flies in from.
         const side = i % 2 === 0 ? -1 : 1;
         cx += side * BUTTON_SLIDE * (1 - k);
@@ -726,7 +726,7 @@ export class MenuScene extends Scene {
 
     const cx = C.WINDOW_W * 0.5;
     // Entrance: the wordmark drops in and settles before the buttons start.
-    const k = easeOutBack(clamp(this.entered / 0.62, 0, 1));
+    const k = entranceDistance(easeOutBack(clamp(this.entered / 0.62, 0, 1)));
     const top = 116 - (1 - k) * 60;
 
     const breathe = pulse(this.t, 0.9);
@@ -815,7 +815,7 @@ export class MenuScene extends Scene {
     const k = easeOutBack(clamp((this.entered - 0.35) / 0.45, 0, 1));
     const right = C.WINDOW_W * 0.5 + C.UI_BUTTON_W * 0.5;
     const cy = this.baseY[0]!;
-    const x = right + 16 + (1 - k) * 40;
+    const x = right + 16 + (1 - entranceDistance(k)) * 40;
     const y = cy - h * 0.5;
 
     // A soft halo in the mode's own colour, so EXPERT reads red at a glance.
@@ -841,7 +841,7 @@ export class MenuScene extends Scene {
   private drawStats(): void {
     const theme = this.theme;
     // Slide the panel in from the left, just behind the buttons.
-    const k = easeOutBack(clamp((this.entered - 0.18) / 0.6, 0, 1));
+    const k = entranceDistance(easeOutBack(clamp((this.entered - 0.18) / 0.6, 0, 1)));
     const px = 34 - (1 - k) * 260;
     const py = C.WINDOW_H - 204;
     const pw = 286;

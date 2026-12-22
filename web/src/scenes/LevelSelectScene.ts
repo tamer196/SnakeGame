@@ -25,7 +25,7 @@ import { Container, Graphics, Sprite } from "pixi.js";
 import type { Game } from "../app/Game";
 import { Scene, SCENES } from "../app/Scene";
 import * as C from "../core/config";
-import { clamp, easeOutCubic, pulse } from "../core/mathx";
+import { clamp, easeOutCubic, entranceDistance, pulse } from "../core/mathx";
 import * as D from "../core/difficulty";
 import { LEVEL_COUNT, getLevel, type LevelDef } from "../core/level";
 import {
@@ -608,7 +608,7 @@ export class LevelSelectScene extends Scene {
     for (const card of this.cards) {
       const span = Math.max(0.001, INTRO_TIME * scale);
       card.appear = clamp((this.elapsed - card.delay * scale) / span, 0, 1);
-      const rise = (1 - easeOutCubic(card.appear)) * INTRO_RISE * scale;
+      const rise = (1 - entranceDistance(easeOutCubic(card.appear))) * INTRO_RISE * scale;
       card.button.rect.x = card.home.x;
       card.button.rect.y = card.home.y + rise;
 

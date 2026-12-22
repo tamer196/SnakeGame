@@ -19,7 +19,7 @@ import type { Sprite } from "pixi.js";
 import type { Game } from "../../app/Game";
 import { SCENES, type SceneEnterArgs } from "../../app/Scene";
 import { LEVEL_COUNT } from "../../core/level";
-import { clamp, easeOutBack, pulse } from "../../core/mathx";
+import { clamp, easeOutBack, entranceDistance, pulse } from "../../core/mathx";
 import {
   UI_GOLD,
   UI_WHITE,
@@ -433,8 +433,8 @@ export class VictoryScene extends ResultScene {
       const age = this.t - (STAR_FIRST + i * STAR_GAP);
       const pop = clamp(age / STAR_POP, 0, 1);
       // Overshoot on the way in, then settle into a slow breathing glow.
-      const scale = pop < 1.0 ? 0.25 + 0.75 * easeOutBack(pop) : 1.0;
-      const spin = (1.0 - pop) * 1.4;
+      const scale = pop < 1.0 ? 0.25 + 0.75 * entranceDistance(easeOutBack(pop)) : 1.0;
+      const spin = (1.0 - entranceDistance(pop)) * 1.4;
       const g = 0.45 + 0.8 * (1.0 - pop) + 0.18 * pulse(t + i, 2.4);
       slot.showEarned(scale, spin, g);
     }

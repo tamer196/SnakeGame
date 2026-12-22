@@ -33,7 +33,7 @@ import { Container, Graphics, Sprite } from "pixi.js";
 import type { Game } from "../app/Game";
 import { Scene, SCENES, type SceneEnterArgs } from "../app/Scene";
 import * as C from "../core/config";
-import { clamp, easeOutCubic, makeRng, pulse } from "../core/mathx";
+import { clamp, easeOutCubic, entranceDistance, makeRng, pulse } from "../core/mathx";
 import {
   THEMES,
   UI_WHITE,
@@ -876,7 +876,7 @@ export class StoryScene extends Scene {
     // -- title entrance ----------------------------------------------------
     const f = easeOutCubic(clamp(this.cardT / TITLE_IN, 0, 1));
     const alpha = f * this.cardAlpha;
-    const lift = (1 - f) * -16;
+    const lift = (1 - entranceDistance(f)) * -16;
 
     if (this.speakerLabel.visible) {
       this.speakerLabel.setColor(

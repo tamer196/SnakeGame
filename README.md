@@ -120,10 +120,12 @@ The browser build (`web/`) plays on a phone as well as with a mouse.
   Resuming is always your choice and replays the ready countdown.
 - Best scores per world and the sound setting are saved in the browser
   (`localStorage`, nothing leaves the device).
-- Settings › VISUAL EFFECTS has a **MOTION** switch (glow pulsing, title wobble and
-  the scrolling grid). While your system asks for reduced motion
+- Settings › VISUAL EFFECTS has a **MOTION** switch (glow pulsing, title wobble, the scrolling
+  grid and panels sliding in). While your system asks for reduced motion
   (`prefers-reduced-motion`) and you have not chosen yet, MOTION, SHAKE and GRAIN
-  start off. Your own choice always wins.
+  start off. Your own choice always wins. With MOTION off every screen opens in place.
+- Every Settings arrow, chip and switch has a touch area of at least 44 px (the drawn buttons are
+  unchanged; neighbouring areas meet edge to edge).
 - A styled loading screen shows progress, a "still loading" line on a slow
   connection, and a TRY AGAIN button if the game cannot load.
 

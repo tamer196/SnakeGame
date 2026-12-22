@@ -74,6 +74,16 @@ import { Label } from "../ui/text";
 import { unmountLinkAnchors } from "../ui/linkAnchors";
 import { wrapText } from "../ui/wrap";
 import { settingsDisplayDesc, settingsPreviewHint, showsF11Hint } from "../ui/hints";
+import {
+  CONFIRM_RECTS,
+  DISPLAY_RECTS,
+  SETTINGS_RESET_RECT,
+  SETTINGS_BACK_RECT,
+  SETTINGS_SOUND_RECT,
+  difficultyRects,
+  fxRects,
+  settingsHits,
+} from "../ui/settingsHits";
 
 // --------------------------------------------------------------------------
 // Layout (settings.py:73-95). Authored once against the 1280x720 canvas.
@@ -93,9 +103,7 @@ const WELL = { x: PREVIEW_X + 16, y: 140, w: PREVIEW_W - 32, h: 300 };
 // Nudged up and left out of the bottom-right corner: the CRT bezel passed only
 // ~29% of the drawn light at the panel-centred spot, and this is the screen's
 // only mouse exit. Authored geometry now - do not re-centre it.
-const BACK_RECT = { x: 850, y: 622, w: C.UI_BUTTON_W, h: C.UI_BUTTON_H };
-
-const VALUE_W = 166;
+const BACK_RECT = SETTINGS_BACK_RECT;
 
 // --------------------------------------------------------------------------
 // Copy (settings.py:100-116). Runs of 2-3 spaces are load-bearing.
@@ -380,60 +388,62 @@ export class SettingsScene extends Scene {
     // -- buttons -------------------------------------------------------------
     // Derived rects (settings.py:359-428): pygame's rect.center arithmetic,
     // resolved to top-left form in the port spec (§9.5).
-    this.dispPrev = new Button(fonts, { x: 536, y: 124, w: 44, h: 44 }, "<", {
+    this.dispPrev = new Button(fonts, DISPLAY_RECTS[0]!, "<", {
       style: "ghost",
       data: "display_prev",
       font: fonts.get(24, true),
     });
-    this.dispValue = new Button(fonts, { x: 584, y: 124, w: VALUE_W, h: 44 }, "WINDOWED", {
+    this.dispValue = new Button(fonts, DISPLAY_RECTS[1]!, "WINDOWED", {
       style: "primary",
       data: "display_next",
       font: fonts.get(20, true),
     });
-    this.dispNext = new Button(fonts, { x: 754, y: 124, w: 44, h: 44 }, ">", {
+    this.dispNext = new Button(fonts, DISPLAY_RECTS[2]!, ">", {
       style: "ghost",
       data: "display_next",
       font: fonts.get(24, true),
     });
 
+    const chipRects = difficultyRects();
     allDifficulties().forEach((diff, i) => {
       const chip = new Button(
         fonts,
-        { x: 58 + i * 194, y: 268, w: 182, h: 50 },
+        chipRects[i]!,
         difficultyLabel(diff),
         { style: "ghost", data: `diff:${diff.key}`, font: fonts.get(21, true) },
       );
       this.diffChips.push(chip);
     });
 
-    this.soundButton = new Button(fonts, { x: 654, y: 404, w: VALUE_W, h: 44 }, "SOUND  ON", {
+    this.soundButton = new Button(fonts, SETTINGS_SOUND_RECT, "SOUND  ON", {
       style: "primary",
       data: "sound",
       font: fonts.get(20, true),
     });
 
+    const switchRects = fxRects();
     FX_TOGGLES.forEach(([key, name], i) => {
       const toggle = new Button(
         fonts,
         // Five switches share the row the first four used to fill.
-        { x: 58 + i * 155, y: 534, w: 148, h: 42 },
+        switchRects[i]!,
         `${name}  ON`,
         { style: "primary", data: `fx:${key}`, font: fonts.get(15, true) },
       );
       this.fxButtons.push(toggle);
     });
 
-    this.resetButton = new Button(fonts, { x: 590, y: 623, w: 230, h: 46 }, "RESET PROGRESS", {
+    this.resetButton = new Button(fonts, SETTINGS_RESET_RECT, "RESET PROGRESS", {
       style: "danger",
       data: "reset",
       font: fonts.get(19, true),
     });
-    this.cancelButton = new Button(fonts, { x: 490, y: 631, w: 150, h: 46 }, "CANCEL", {
+    this.cancelButton = new Button(fonts, CONFIRM_RECTS[0]!, "CANCEL", {
       style: "ghost",
       data: "reset_cancel",
       font: fonts.get(20, true),
     });
-    this.confirmButton = new Button(fonts, { x: 652, y: 631, w: 168, h: 46 }, "CONFIRM", {
+    this.confirmButton = new Button(fonts, CONFIRM_RECTS[1]!, "CONFIRM", {
       style: "danger",
       data: "reset_confirm",
       font: fonts.get(20, true),
@@ -443,6 +453,20 @@ export class SettingsScene extends Scene {
       data: "back",
       font: fonts.h2,
     });
+
+    // Touch targets: every control answers over >= 82 design px (44 CSS px at
+    // the smallest phone scale) while its drawn rectangle stays as it was.
+    const hits = settingsHits();
+    this.dispPrev.state.hitRect = hits.display[0]!;
+    this.dispValue.state.hitRect = hits.display[1]!;
+    this.dispNext.state.hitRect = hits.display[2]!;
+    this.diffChips.forEach((chip, i) => (chip.state.hitRect = hits.chips[i]!));
+    this.soundButton.state.hitRect = hits.sound;
+    this.fxButtons.forEach((b, i) => (b.state.hitRect = hits.fx[i]!));
+    this.resetButton.state.hitRect = hits.reset;
+    this.cancelButton.state.hitRect = hits.confirm[0]!;
+    this.confirmButton.state.hitRect = hits.confirm[1]!;
+    this.backButton.state.hitRect = hits.back;
 
     // -- assembly, in draw order ---------------------------------------------
     this.root.addChild(this.bgLayer);

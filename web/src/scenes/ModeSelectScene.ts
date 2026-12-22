@@ -26,7 +26,7 @@ import { Container, Graphics, Sprite } from "pixi.js";
 import type { Game } from "../app/Game";
 import { Scene, SCENES } from "../app/Scene";
 import * as C from "../core/config";
-import { clamp, easeOutBack, easeOutCubic, formatFixed, pulse } from "../core/mathx";
+import { clamp, easeOutBack, easeOutCubic, entranceDistance, formatFixed, pulse } from "../core/mathx";
 import * as D from "../core/difficulty";
 import { LEVEL_COUNT } from "../core/level";
 import {
@@ -617,7 +617,7 @@ export class ModeSelectScene extends Scene {
   /** Advance one card's entrance, hover weight and button state. */
   private updateCard(card: Card, dt: number, held: boolean, kHover: number, kPress: number): void {
     card.appear = clamp((this.elapsed - card.delay) / Math.max(0.001, INTRO_TIME), 0, 1);
-    const rise = (1 - easeOutCubic(card.appear)) * INTRO_RISE;
+    const rise = (1 - entranceDistance(easeOutCubic(card.appear))) * INTRO_RISE;
     card.button.rect.x = card.home.x;
     card.button.rect.y = card.home.y + rise;
 
@@ -639,7 +639,7 @@ export class ModeSelectScene extends Scene {
       s.visible = false;
     }
 
-    const k = easeOutBack(clamp(this.elapsed / 0.5, 0, 1));
+    const k = entranceDistance(easeOutBack(clamp(this.elapsed / 0.5, 0, 1)));
     this.header.set("CHOOSE YOUR DESCENT");
     this.header.setColor(lerpColor(theme.text, UI_WHITE, 0.4));
     this.header.place(C.WINDOW_W * 0.5, 14 - (1 - k) * 44, "center");

@@ -1,4 +1,4 @@
-# shared: compose.yaml v1.0.0 (tamer196/tamer196.github.io/shared)
+# shared: compose.yaml v1.0.2 (tamer196/tamer196.github.io/shared)
 # Development: Vite dev server with hot reload on http://localhost:3010/
 #   docker compose up
 services:

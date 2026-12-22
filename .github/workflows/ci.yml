@@ -1,4 +1,4 @@
-# shared: ci-frontend v1.0.0 (tamer196/tamer196.github.io/shared)
+# shared: ci-frontend v1.0.2 (tamer196/tamer196.github.io/shared)
 # Copy to .github/workflows/ci.yml. Edit the env block and the first job's name only.
 # Hardening (ADR-013): no pull_request_target/workflow_run with PR code; no ${{ github.event.* }} in run:;
 # actions pinned to verified SHAs; persist-credentials: false; npm ci --ignore-scripts.
@@ -39,7 +39,7 @@ env:
 jobs:
   frontend:
     name: Front end
-    runs-on: ubuntu-24.04 # not ubuntu-latest (26.04): check Playwright supports the new OS before moving
+    runs-on: ubuntu-latest # Playwright older than 1.61 cannot install on ubuntu-latest (26.04): use ubuntu-24.04 then (shared/README.md)
     timeout-minutes: 20
     defaults:
       run:
@@ -156,7 +156,7 @@ jobs:
           --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress .
 
       - name: Build the Docker image (keeps "run with Docker" working)
-        run: docker build --tag site:ci --build-arg BASE_PATH="$BASE_PATH" web
+        run: docker build --tag site:ci --build-arg BUILD_DIR="$BUILD_DIR" --build-arg BASE_PATH="$BASE_PATH" "$APP_DIR"
 
       - name: Scan the image
         run: >

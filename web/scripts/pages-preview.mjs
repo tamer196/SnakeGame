@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// shared: pages-preview v1.0.0 (tamer196/tamer196.github.io/shared)
+// shared: pages-preview v1.0.2 (tamer196/tamer196.github.io/shared)
 // Usage: node scripts/pages-preview.mjs --dir <build dir> --base /<repo>/ --port 4173 [--host 127.0.0.1]
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';

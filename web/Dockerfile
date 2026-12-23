@@ -2,7 +2,7 @@
 # shared: static-site.Dockerfile v1.0.2 (tamer196/tamer196.github.io/shared)
 # Images are written inline so Dependabot (docker ecosystem) can propose new tags; it cannot read ARG defaults.
 # nginx 1.31 (mainline), not 1.30.6: 1.30.6 has open fixed nginx CVEs (1.30.7 is not published as an image).
-FROM node:24.23.0-alpine3.25 AS build
+FROM node:24.24.0-alpine3.25 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts

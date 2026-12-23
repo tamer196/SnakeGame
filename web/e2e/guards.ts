@@ -1,4 +1,4 @@
-// shared: e2e-guards v1.0.0 (tamer196/tamer196.github.io/shared)
+// shared: e2e-guards v1.0.2 (tamer196/tamer196.github.io/shared)
 import { test as base, expect } from '@playwright/test';
 
 export const test = base.extend<{ guards: void }>({

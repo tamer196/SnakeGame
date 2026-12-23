@@ -1,4 +1,4 @@
-# shared: dependabot v1.0.0 (tamer196/tamer196.github.io/shared)
+# shared: dependabot v1.0.2 (tamer196/tamer196.github.io/shared)
 # Repo-local (PORT-67): majors are planned tasks, so Dependabot must not propose them (same rule as PORT-61).
 # The majors-only ignores do not block security updates (documented for update-types). Whether the name-only Playwright ignores below
 # also hide Playwright security PRs is not documented: check it in the first Dependabot run after merge (PORT-67).

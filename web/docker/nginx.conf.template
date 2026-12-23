@@ -1,4 +1,4 @@
-# shared: nginx.conf.template v1.0.0 (tamer196/tamer196.github.io/shared)
+# shared: nginx.conf.template v1.0.2 (tamer196/tamer196.github.io/shared)
 # Rendered by the image's envsubst step (only ${BASE_PATH} is replaced). Behaves like GitHub Pages.
 server {
   listen 8080;

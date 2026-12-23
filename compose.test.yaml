@@ -7,7 +7,7 @@
 # never fills the checkout with Linux binaries.
 services:
   web-test:
-    image: node:24.23.0-bookworm-slim   # same Node line as web/Dockerfile and web/.nvmrc (ADR-001, ADR-005)
+    image: node:24.24.0-bookworm-slim   # same Node line as web/Dockerfile and web/.nvmrc (ADR-001, ADR-005)
     working_dir: /src
     volumes:
       - ./web:/src
